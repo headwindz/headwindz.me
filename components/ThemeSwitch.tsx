@@ -42,16 +42,19 @@ export default function ThemeSwitch() {
   }
 
   return (
-    <div className="reading-light" data-lit={light}>
+    <div
+      className="reading-light flex items-center text-[var(--journal-ink)] [&_svg]:[overflow:visible] [&_svg_path]:[stroke:currentColor] [&_svg_path]:[stroke-width:1.5] [&_svg_path]:[stroke-linecap:round] [&_svg_path]:[stroke-linejoin:round] [&_svg_rect]:[stroke:currentColor] [&_svg_rect]:[stroke-width:1.5] [&_svg_rect]:[stroke-linecap:round] [&_svg_rect]:[stroke-linejoin:round]"
+      data-lit={light}
+    >
       <button
-        className="reading-light-switch"
+        className="reading-light-switch relative grid h-13 w-[46px] cursor-pointer place-items-center"
         disabled={!mounted}
         aria-label={light ? 'Switch to dark mode' : 'Switch to light mode'}
         title={light ? 'Switch to dark mode' : 'Switch to light mode'}
         onClick={toggle}
       >
         <svg
-          className="eclipse-toggle"
+          className="[overflow:visible] text-[var(--journal-ink)] [.reading-light-switch:hover_&]:text-[var(--journal-accent)]"
           viewBox="0 0 32 32"
           width="28"
           height="28"
@@ -60,11 +63,17 @@ export default function ThemeSwitch() {
           <defs>
             <mask id={maskId}>
               <rect width="32" height="32" fill="white" />
-              <circle className="eclipse-cutout" cx="22" cy="10" r="8" fill="black" />
+              <circle
+                className="[transform:translate(0,_0)] [transition:transform_450ms_cubic-bezier(0.22,_1,_0.36,_1)] motion-reduce:transition-none [.reading-light[data-lit='true']_&]:[transform:translate(12px,_-12px)]"
+                cx="22"
+                cy="10"
+                r="8"
+                fill="black"
+              />
             </mask>
           </defs>
           <g
-            className="eclipse-rays"
+            className="[transform-origin:16px_16px] [transform:rotate(-70deg)_scale(0.5)] opacity-[0] [transition:transform_450ms_cubic-bezier(0.22,_1,_0.36,_1),_opacity_250ms_ease-out] motion-reduce:transition-none [.reading-light[data-lit='true']_&]:[transform:rotate(0)_scale(1)] [.reading-light[data-lit='true']_&]:opacity-[1]"
             fill="none"
             stroke="currentColor"
             strokeWidth="1.6"
@@ -73,7 +82,7 @@ export default function ThemeSwitch() {
             <path d="M16 2v3M16 27v3M2 16h3M27 16h3M6.1 6.1l2.1 2.1M23.8 23.8l2.1 2.1M6.1 25.9l2.1-2.1M23.8 8.2l2.1-2.1" />
           </g>
           <circle
-            className="eclipse-disc"
+            className="[transform-origin:center] [transition:transform_450ms_cubic-bezier(0.22,_1,_0.36,_1)] motion-reduce:transition-none"
             cx="16"
             cy="16"
             r="8"

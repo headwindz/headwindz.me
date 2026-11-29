@@ -16,9 +16,8 @@ const Card = ({ title, description, imgSrc, href }) => {
           <>
             <button
               onClick={() => setIsImageOpen(true)}
-              className="notebook-project-image relative block w-full cursor-pointer overflow-hidden rounded-lg"
+              className="notebook-project-image relative block aspect-video w-full [transform:rotate(-0.6deg)] cursor-pointer overflow-hidden rounded-lg [box-shadow:var(--notebook-shadow)] [border:1px_solid_var(--journal-rule)]"
               aria-label={`Preview ${title} image`}
-              style={{ aspectRatio: '16/9' }}
             >
               <Image
                 alt={title}
@@ -59,7 +58,7 @@ const Card = ({ title, description, imgSrc, href }) => {
       </div>
       <div className="flex min-w-0 flex-1 flex-col justify-between space-y-3 pt-4 md:pt-0 md:pl-6">
         <div className="space-y-2">
-          <h2 className="project-title text-gray-900 dark:text-gray-100">
+          <h2 className="font-sans text-[clamp(1.6rem,_3vw,_2rem)] leading-[1.3] font-semibold tracking-[-0.025em] text-gray-900 dark:text-gray-100">
             {href ? (
               <Link href={href} aria-label={`Link to ${title}`}>
                 {title}

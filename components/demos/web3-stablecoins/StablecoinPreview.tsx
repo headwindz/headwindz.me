@@ -7,10 +7,10 @@ export default function StablecoinPreview() {
   const [minted, setMinted] = useState(false)
   return (
     <div
-      className="post-cover reserve-cover"
+      className="post-cover [grid-column:1] mt-3 min-w-0 overflow-hidden rounded-[9px] bg-[var(--journal-card)] p-4 text-[0.8rem] [border:1px_solid_var(--journal-rule)] [&_button]:min-h-10 [&_button]:cursor-pointer"
       aria-label="Simplified stablecoin mint and redeem illustration"
     >
-      <div className="reserve-ledger">
+      <div className="flex items-center justify-around gap-4 [&_div]:flex [&_div]:flex-col [&_div]:gap-[0.4rem] [&_span]:text-[var(--journal-muted)] [&_strong]:text-[1.8rem] [&_strong]:font-medium [&_strong]:tabular-nums">
         <div>
           <span>Reserve</span>
           <strong>{minted ? '$100' : '$0'}</strong>
@@ -21,7 +21,7 @@ export default function StablecoinPreview() {
           <strong>{minted ? '100' : '0'}</strong>
         </div>
       </div>
-      <div className="reserve-action">
+      <div className="mt-4 flex items-center justify-between gap-2 pt-2 [border-top:1px_dashed_var(--journal-rule)] [&_>_span]:text-[0.7rem] [&_>_span]:text-[var(--journal-muted)] [&_button]:flex [&_button]:items-center [&_button]:gap-2 [&_button]:rounded-[5px] [&_button]:bg-[var(--notebook-mark)] [&_button]:px-[0.6rem]">
         <span>Illustrative 1:1 backing</span>
         <button onClick={() => setMinted(!minted)}>
           {minted ? 'Redeem 100' : 'Mint 100'} <ArrowRight size={14} />

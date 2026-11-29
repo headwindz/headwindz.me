@@ -27,7 +27,7 @@ export default function ArticlePreview({
     : undefined
   if (Preview) return <Preview />
   return (
-    <div className="post-cover p-4 text-sm">
+    <div className="post-cover [grid-column:1] mt-3 min-w-0 overflow-hidden rounded-[9px] p-4 text-[0.8rem] [border:1px_solid_var(--journal-rule)] [&_button]:min-h-10 [&_button]:cursor-pointer">
       {[post.readingTime.text, ...post.tags].join(' · ')}
     </div>
   )

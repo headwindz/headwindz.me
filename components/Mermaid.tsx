@@ -144,8 +144,8 @@ export default function Mermaid({ chart }: Props) {
       <div className={`overflow-auto p-6 ${expanded ? 'flex-1' : 'max-h-[680px] rounded-b-2xl'}`}>
         <div
           ref={ref}
-          className="flex justify-center [&_svg]:h-auto [&_svg]:max-w-none"
-          style={{ width: `${zoom * 100}%`, minWidth: expanded ? 960 : 640 }}
+          className={`flex justify-center [&_svg]:h-auto [&_svg]:max-w-none ${expanded ? 'min-w-[960px]' : 'min-w-[640px]'}`}
+          style={{ width: `${zoom * 100}%` }}
           role="img"
           aria-label={error ? 'Diagram failed to render' : 'Architecture diagram'}
         />

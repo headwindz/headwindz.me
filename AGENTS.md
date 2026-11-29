@@ -13,13 +13,14 @@
 
 - Use functional React components, hooks, and typed props. Prefer static generation and add client boundaries only where needed. `LiveDemo` reads demo sources on the server.
 - Use PascalCase for component filenames and follow neighboring conventions for utilities. Follow `prettier.config.js` for formatting.
-- Use Tailwind classes and the theme in `css/tailwind.css`. Theme providers live in `app/theme-providers.tsx`.
+- **Use Tailwind utility classes for styling.** This is a priority for all new and revised UI. Reuse the theme in `css/tailwind.css`. Theme providers live in `app/theme-providers.tsx`.
 - Use the existing image wrapper and Next.js image optimization. Check `next.config.js` when adding remote image hosts or external scripts.
 
 ## Posts and diagrams
 
 - Follow [Writing a post](./README.md#writing-a-post) for file layout, heading style, and frontmatter. Include `title`, `date`, `tags`, and `summary` for posts. Check `contentlayer.config.ts` before changing frontmatter fields.
 - Register reusable MDX components in `components/MDXComponents.tsx`. Preserve published URLs and add redirects in `next.config.js` when intentionally changing slugs.
+- When updating a post preview, update the corresponding components in `components/demos/` in the same change so their content, appearance, and behavior stay consistent.
 - For new or revised architecture diagrams, prefer hand-drawn SVGs with transparent backgrounds, sketch-style rounded boxes and arrows, dashed groupings, and restrained blue, orange, green, and purple accents. Keep handwritten-style labels legible on mobile and ensure lines and text have sufficient contrast in both themes.
 - Store diagram assets in `public/static/images/<topic>/`, add descriptive alt text, and use `SketchDiagram` for expand, zoom, and download controls. Replace existing diagrams only when requested.
 

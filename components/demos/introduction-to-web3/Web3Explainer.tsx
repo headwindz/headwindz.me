@@ -9,16 +9,22 @@ function HashLinks() {
   const [tampered, setTampered] = useState(false)
   return (
     <>
-      <div className="web3-blocks">
+      <div className="flex gap-2 max-[550.01px]:flex-col">
         {['A', 'B', 'C'].map((block, index) => (
-          <div className="web3-block-unit" key={block}>
+          <div
+            className="flex min-w-0 flex-1 items-center gap-2 max-[550.01px]:flex-col max-[550.01px]:items-stretch [&_>_svg]:w-5 [&_>_svg]:shrink-0 [&_>_svg]:text-[var(--journal-accent)] max-[550.01px]:[&_>_svg]:[transform:rotate(90deg)] max-[550.01px]:[&_>_svg]:[align-self:center]"
+            key={block}
+          >
             {index > 0 &&
               (tampered && index === 1 ? (
                 <Unlink aria-label="Hash mismatch" />
               ) : (
                 <Link2 aria-label="Hash link" />
               ))}
-            <div className="web3-block" data-invalid={tampered && index > 0}>
+            <div
+              className="min-w-0 flex-1 rounded-[7px] p-3 [border:1px_solid_var(--journal-rule)] [&_:is(strong,_span,_code)]:block [&_span]:my-2 [&&_code]:text-[var(--journal-ink)] [&[data-invalid='true']]:[border-style:dashed] [&[data-invalid='true']]:bg-[var(--notebook-note)]"
+              data-invalid={tampered && index > 0}
+            >
               <strong>Block {block}</strong>
               <span>
                 {index === 0
@@ -34,7 +40,10 @@ function HashLinks() {
           </div>
         ))}
       </div>
-      <button className="web3-control" onClick={() => setTampered(!tampered)}>
+      <button
+        className="web3-control mt-4 inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[7px] bg-[var(--notebook-mark)] [padding:0.5rem_0.75rem]"
+        onClick={() => setTampered(!tampered)}
+      >
         {tampered ? <RotateCcw size={16} /> : <Unlink size={16} />}
         {tampered ? 'Restore original entry' : 'Change the old payment'}
       </button>
@@ -52,13 +61,13 @@ function ForkHistory() {
   const [revealed, setRevealed] = useState(false)
   return (
     <>
-      <div className="web3-fork-origin">
+      <div className="mb-2 flex items-center gap-2">
         <GitFork size={22} /> Shared history
       </div>
-      <div className="web3-branches">
+      <div className="grid grid-cols-[1fr_1fr] gap-4 max-[550.01px]:grid-cols-[1fr] [&_>_div]:pt-3 [&_>_div]:[border-top:2px_solid_var(--journal-rule)] [&_>_div[data-selected='true']]:[border-top-color:var(--journal-accent)]">
         <div data-selected={!revealed}>
           <strong>Public branch</strong>
-          <div className="web3-chain-strip">
+          <div className="my-3 flex flex-wrap items-center gap-2 [&_span]:rounded-[5px] [&_span]:bg-[var(--notebook-mark)] [&_span]:p-[0.4rem]">
             <span>Payment</span>
             <ArrowRight size={18} />
             <span>Block</span>
@@ -69,7 +78,7 @@ function ForkHistory() {
         </div>
         <div data-selected={revealed}>
           <strong>{revealed ? 'Revealed branch' : 'Private branch'}</strong>
-          <div className="web3-chain-strip">
+          <div className="my-3 flex flex-wrap items-center gap-2 [&_span]:rounded-[5px] [&_span]:bg-[var(--notebook-mark)] [&_span]:p-[0.4rem]">
             <span>Conflicting spend</span>
             <ArrowRight size={18} />
             <span>More work</span>
@@ -81,7 +90,10 @@ function ForkHistory() {
           </small>
         </div>
       </div>
-      <button className="web3-control" onClick={() => setRevealed(!revealed)}>
+      <button
+        className="web3-control mt-4 inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[7px] bg-[var(--notebook-mark)] [padding:0.5rem_0.75rem]"
+        onClick={() => setRevealed(!revealed)}
+      >
         {revealed ? <RotateCcw size={16} /> : <GitFork size={16} />}
         {revealed ? 'Reset the fork' : 'Reveal the heavier branch'}
       </button>
@@ -103,7 +115,10 @@ function GasFees() {
   const total = gas * (base + tip)
   return (
     <>
-      <div className="web3-options" aria-label="Illustrative transaction workload">
+      <div
+        className="web3-options flex flex-wrap gap-2 [&_button]:inline-flex [&_button]:min-h-11 [&_button]:cursor-pointer [&_button]:items-center [&_button]:justify-center [&_button]:gap-2 [&_button]:rounded-[7px] [&_button]:[padding:0.5rem_0.75rem] [&_button]:[border:1px_solid_var(--journal-rule)] [&_button[aria-pressed='true']]:bg-[var(--notebook-mark)]"
+        aria-label="Illustrative transaction workload"
+      >
         {['Basic ETH transfer', 'Contract call'].map((name, i) => (
           <button
             key={name}
@@ -114,7 +129,7 @@ function GasFees() {
           </button>
         ))}
       </div>
-      <div className="web3-gas-inputs">
+      <div className="web3-gas-inputs my-6 grid grid-cols-[1fr_1fr] gap-6 max-[550.01px]:grid-cols-[1fr] [&_input]:block [&_input]:min-h-11 [&_input]:w-full [&_input]:cursor-pointer [&_input]:[accent-color:var(--journal-accent)]">
         <label htmlFor={`${id}-base`}>
           Base fee: {base} gwei
           <input
@@ -138,11 +153,14 @@ function GasFees() {
           />
         </label>
       </div>
-      <div className="web3-fee-split" aria-label="Fee allocation">
+      <div
+        className="flex flex-wrap gap-[3px] [&_span]:bg-[var(--notebook-mark)] [&_span]:p-3 [&_span]:text-center [&_span_+_span]:bg-[var(--notebook-note)]"
+        aria-label="Fee allocation"
+      >
         <span style={{ flexGrow: base }}>Base fee · burned</span>
         {tip > 0 && <span style={{ flexGrow: tip }}>Tip · validator</span>}
       </div>
-      <p className="web3-fee-result" aria-live="polite">
+      <p className="tabular-nums" aria-live="polite">
         <strong>
           {gas.toLocaleString('en-US')} gas × {base + tip} gwei = {(total / 1e9).toFixed(6)} ETH
         </strong>
@@ -167,7 +185,10 @@ const titles: Record<Kind, string> = {
 
 export default function Web3Explainer({ kind }: { kind: Kind }) {
   return (
-    <figure className="not-prose web3-explainer" aria-label={titles[kind]}>
+    <figure
+      className="not-prose my-8 rounded-[12px] bg-[var(--journal-card)] p-4 text-[0.9rem] leading-[1.6] text-[var(--journal-ink)] [border:1px_solid_var(--journal-rule)] [&_figcaption]:mb-6 [&_figcaption]:text-[1.15rem] [&_figcaption]:font-semibold [&_figcaption]:text-balance [&_p]:[margin-block:1rem_0.5rem] [&_small]:block [&_small]:text-[0.8rem] [&_small]:text-[var(--journal-muted)]"
+      aria-label={titles[kind]}
+    >
       <figcaption>{titles[kind]}</figcaption>
       {kind === 'hashes' ? <HashLinks /> : kind === 'fork' ? <ForkHistory /> : <GasFees />}
     </figure>

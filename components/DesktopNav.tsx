@@ -7,7 +7,10 @@ import headerNavLinks from '@/data/headerNavLinks'
 export default function DesktopNav() {
   const pathname = usePathname()
   return (
-    <nav aria-label="Main navigation" className="desktop-nav">
+    <nav
+      aria-label="Main navigation"
+      className="mr-4 flex items-center gap-[0.35rem] max-[767.01px]:mr-[0.4rem] max-[767.01px]:gap-0 max-[639.01px]:hidden [&_a]:flex [&_a]:min-h-11 [&_a]:items-center [&_a]:[border-radius:7px_10px_7px_9px] [&_a]:[padding:0.5rem_0.8rem] [&_a]:text-[0.9rem] [&_a]:[border:1px_solid_transparent] max-[767.01px]:[&_a]:p-2 max-[767.01px]:[&_a]:text-[0.8rem] [&_a:hover]:bg-[var(--journal-card)] [&_a[aria-current]]:[transform:rotate(-2deg)] [&_a[aria-current]]:[border-color:var(--journal-rule)] [&_a[aria-current]]:bg-[var(--journal-card)] [&_a[aria-current]]:font-semibold [&_a[aria-current]]:[box-shadow:var(--notebook-shadow)] [&_a[href$='/ai-resources']]:whitespace-nowrap"
+    >
       {headerNavLinks
         .filter((link) => link.href !== '/')
         .map((link) => {
