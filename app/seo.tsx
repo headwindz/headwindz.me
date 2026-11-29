@@ -1,31 +1,35 @@
 import { Metadata } from 'next'
 import siteMetadata from '@/data/siteMetadata'
 
-interface PageSEOProps {
+export const siteAlternates = {
+  canonical: './',
+  types: { 'application/rss+xml': `${process.env.BASE_PATH || ''}/feed.xml` },
+}
+
+type PageSEOProps = Omit<Metadata, 'title' | 'description'> & {
   title: string
   description?: string
   image?: string
-
-  [key: string]: any
 }
 
 export function genPageMetadata({
   title,
   description,
   image,
-  locale = 'en',
+  alternates,
   ...rest
 }: PageSEOProps): Metadata {
   return {
     title,
     description: description || siteMetadata.description,
+    alternates: { ...siteAlternates, ...alternates },
     openGraph: {
       title: `${title} | ${siteMetadata.title}`,
       description: description || siteMetadata.description,
       url: './',
       siteName: siteMetadata.title,
       images: image ? [image] : [siteMetadata.socialBanner],
-      locale: locale === 'zh' ? 'zh_CN' : 'en_US',
+      locale: 'en_US',
       type: 'website',
     },
     twitter: {

@@ -1,8 +1,7 @@
-import { dictionaries, localizedHref, type Locale } from '../lib/i18n'
 import Link from './Link'
 import siteMetadata from '@/data/siteMetadata'
 
-export default function Footer({ locale = 'en' }: { locale?: Locale }) {
+export default function Footer() {
   return (
     <footer>
       <div className="flex flex-col items-center border-t border-gray-200 pt-5 dark:border-gray-800">
@@ -11,11 +10,11 @@ export default function Footer({ locale = 'en' }: { locale?: Locale }) {
           <div>{` • `}</div>
           <div>{`© ${new Date().getFullYear()}`}</div>
           <div>{` • `}</div>
-          <Link href={localizedHref('/', locale)}>{siteMetadata.title}</Link>
+          <Link href={'/'}>{siteMetadata.title}</Link>
         </div>
         <div className="mb-5 text-sm text-gray-500 dark:text-gray-400">
           <Link href={siteMetadata.siteRepo} className="hover:text-primary-400 underline">
-            {dictionaries[locale].source}
+            View Source
           </Link>
         </div>
       </div>

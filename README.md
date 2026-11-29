@@ -55,7 +55,7 @@ Environment variables are optional for basic local development. For integrations
 
 ## Writing a post
 
-Create `data/blog/my-post/en.md`:
+Create `data/blog/my-post.mdx` for `/blog/my-post`. Keep categories as directories. For example, `data/blog/cheatsheet/my-post.mdx` maps to `/blog/cheatsheet/my-post`.
 
 ```mdx
 ---
@@ -70,7 +70,7 @@ summary: 'A concise description of the post.'
 Write the post here.
 ```
 
-Only `title` and `date` are required by the schema; include tags and a summary for useful listings and metadata. Optional fields include `lastmod`, `draft`, `images`, `authors`, `layout`, `bibliography`, and `canonicalUrl`. See `contentlayer.config.ts` for the schema and processing pipeline.
+Only `title` and `date` are required by the schema; include tags and a summary for useful listings and metadata. Optional fields include `lastmod`, `reviewed`, `draft`, `images`, `authors`, `layout`, `bibliography`, and `canonicalUrl`. See `contentlayer.config.ts` for the schema and processing pipeline.
 
 Preview posts with `pnpm dev`. Set `draft: true` in frontmatter while writing, then remove it or set it to `false` when the post is ready to publish.
 
@@ -83,6 +83,8 @@ Use kebab-case filenames, concise sentences, and sentence case headings, preserv
 Update `data/siteMetadata.js` to change the site title, URL, social links, theme, analytics, or search settings. Update `data/projectsData.ts` for project entries and `data/headerNavLinks.ts` for navigation.
 
 Update `next.config.js` when changing image domains, redirects, or the Content Security Policy. Styling is configured in `css/tailwind.css`.
+
+The site publishes in English. Permanent redirects in `next.config.js` send legacy `/zh` URLs to the same path without the locale prefix. The former `/zh/search.json` endpoint redirects to the English search index.
 
 ## Adding an interactive demo
 
@@ -98,20 +100,12 @@ The editor sends code to `POST /api/demo-preview`, which runs esbuild on the ser
 
 ## Validation and deployment
 
-For application changes, run `pnpm lint` and `pnpm build`, then check affected routes with `pnpm dev`. Builds use `next/font/google` for Space Grotesk and need access to Google's font service. There is no dedicated test script.
+For application changes, run `pnpm lint`, `pnpm build`, and `pnpm exec tsc --noEmit`. The build generates the Contentlayer and Next.js types used by the standalone type check. Check affected routes with `pnpm dev`. Builds use `next/font/google` for Space Grotesk and Instrument Serif and need access to Google's font service. There is no dedicated test script.
 
 Deploy with a Next.js-compatible Node.js runtime. Although `next.config.js` supports `EXPORT`, live demo previews require the Node.js API handler and cannot run on static-only hosting. `BASE_PATH` and `UNOPTIMIZED` are also supported flags; the editor currently uses an absolute `/api/demo-preview` URL, so verify it before deploying under a subpath.
 
-Metadata lives in `app/seo.tsx`, the route-group layouts, and `components/SiteDocument.tsx`; sitemap and robots routes live in `app/`. `scripts/postbuild.mjs` generates RSS feeds after the production build.
+The root document and default metadata live in `app/layout.tsx`. Routes can define their own metadata using `app/seo.tsx`. Sitemap and robots routes live in `app/`. `scripts/postbuild.mjs` generates RSS feeds after the production build.
 
 ## Attribution
 
 Based on [tailwind-nextjs-starter-blog](https://github.com/timlrx/tailwind-nextjs-starter-blog). See [LICENSE](./LICENSE).
-
-## Chinese pilot
-
-The homepage at `/zh` and the article at `/zh/blog/introduction-to-web3` have Chinese versions. The header switches between equivalent English and Chinese URLs. Chinese navigation includes the archive, tags, and projects. Articles without a translation display the English body with a notice.
-
-Each article has a folder under `data/blog/` containing `en.md` and, when translated, `ch.md`. Both files support MDX. The folder path determines the public slug. Chinese files provide a title and summary and inherit dates and English tags from the English file. Contentlayer indexes translations separately from English listings, search, and RSS.
-
-Homepage copy lives in `lib/i18n/index.ts` and `data/translations/authors/default.mdx`. Diagrams and interactive examples retain English text. Both route groups use `components/SiteDocument.tsx` for the shared shell and render their document language on the server.

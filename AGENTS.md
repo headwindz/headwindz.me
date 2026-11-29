@@ -2,6 +2,7 @@
 
 ## Working in this repository
 
+- The site publishes in English. Keep the permanent `/zh` redirects in `next.config.js` when changing routes.
 - Read [README.md](./README.md) for setup, project structure, and deployment. Inspect `package.json` and the relevant implementation before changing behavior or documenting commands. Use pnpm and preserve `pnpm-lock.yaml`.
 - Keep changes focused and preserve unrelated work in the working tree. Keep credentials out of version control by storing them in local environment files or deployment settings.
 - Commit or deploy only when explicitly requested.
@@ -17,7 +18,7 @@
 
 ## Posts and diagrams
 
-- Follow [Writing a post](./README.md#writing-a-post) and [Chinese pilot](./README.md#chinese-pilot) for file layout, heading style, and translation conventions. Include `title`, `date`, `tags`, and `summary` for English posts. Check `contentlayer.config.ts` before changing frontmatter fields.
+- Follow [Writing a post](./README.md#writing-a-post) for file layout, heading style, and frontmatter. Include `title`, `date`, `tags`, and `summary` for posts. Check `contentlayer.config.ts` before changing frontmatter fields.
 - Register reusable MDX components in `components/MDXComponents.tsx`. Preserve published URLs and add redirects in `next.config.js` when intentionally changing slugs.
 - For new or revised architecture diagrams, prefer hand-drawn SVGs with transparent backgrounds, sketch-style rounded boxes and arrows, dashed groupings, and restrained blue, orange, green, and purple accents. Keep handwritten-style labels legible on mobile and ensure lines and text have sufficient contrast in both themes.
 - Store diagram assets in `public/static/images/<topic>/`, add descriptive alt text, and use `SketchDiagram` for expand, zoom, and download controls. Replace existing diagrams only when requested.
@@ -35,5 +36,5 @@ Regenerate `.next/`, `.contentlayer/`, `lib/demo-runtime.generated.json`, `app/t
 ## Validation
 
 - For documentation-only edits, verify claims against source and run `pnpm exec prettier --check README.md AGENTS.md` and `git diff --check`.
-- For code or content changes, run `pnpm lint` and `pnpm build`, then use `pnpm dev` to check affected pages and interactions. Check changed files outside the lint script's scope separately and run focused checks when warranted.
-- Builds fetch the Space Grotesk font from Google. Report the checks actually run and any blockers or remaining limitations.
+- For code or content changes, run `pnpm lint`, `pnpm build`, and `pnpm exec tsc --noEmit`, then use `pnpm dev` to check affected pages and interactions. Check changed files outside the lint script's scope separately and run focused checks when warranted.
+- Builds fetch Space Grotesk and Instrument Serif from Google. Report the checks actually run and any blockers or remaining limitations.

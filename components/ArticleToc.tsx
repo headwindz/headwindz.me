@@ -2,7 +2,6 @@
 
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { dictionaries, type Locale } from '../lib/i18n'
 
 interface Heading {
   value: string
@@ -10,14 +9,7 @@ interface Heading {
   depth: number
 }
 
-export default function ArticleToc({
-  headings = [],
-  locale = 'en',
-}: {
-  headings?: Heading[]
-  locale?: Locale
-}) {
-  const t = dictionaries[locale]
+export default function ArticleToc({ headings = [] }: { headings?: Heading[] }) {
   const depth = Math.min(...headings.map((heading) => heading.depth))
   const sections: { heading: Heading; children: Heading[] }[] = []
   for (const heading of headings) {
@@ -129,7 +121,7 @@ export default function ArticleToc({
     >
       {sections.length > 0 && (
         <>
-          <p className="article-index-label">{t.toc}</p>
+          <p className="article-index-label">In this article</p>
           <button
             type="button"
             ref={menuButton}
@@ -139,13 +131,13 @@ export default function ArticleToc({
             onClick={() => setExpanded((open) => !open)}
             onKeyDown={dismissOnEscape}
           >
-            {t.toc}
+            In this article
             <ChevronDown size={16} aria-hidden="true" />
           </button>
           <nav
             ref={navRef}
             id="article-sections"
-            aria-label={t.sections}
+            aria-label="Article sections"
             className={expanded ? 'is-expanded' : undefined}
           >
             <ol>
@@ -168,7 +160,7 @@ export default function ArticleToc({
       <div
         className="reading-progress"
         role="progressbar"
-        aria-label={locale === 'zh' ? '阅读进度' : 'Reading progress'}
+        aria-label="Reading progress"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}

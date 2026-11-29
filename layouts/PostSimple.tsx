@@ -1,4 +1,3 @@
-import { dictionaries, localizedHref, type Locale } from '../lib/i18n'
 import { ReactNode } from 'react'
 import { formatDate } from 'pliny/utils/formatDate'
 import { CoreContent } from 'pliny/utils/contentlayer'
@@ -12,15 +11,13 @@ import ScrollTopAndComment from '@/components/ScrollTopAndComment'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 
 interface LayoutProps {
-  locale?: Locale
   content: CoreContent<Blog>
   children: ReactNode
   next?: { path: string; title: string }
   prev?: { path: string; title: string }
 }
 
-export default function PostLayout({ content, next, prev, children, locale = 'en' }: LayoutProps) {
-  const t = dictionaries[locale]
+export default function PostLayout({ content, next, prev, children }: LayoutProps) {
   const { path, slug, date, title, tags, readingTime, toc } = content
   const basePath = path.split('/')[0]
   return (
@@ -29,30 +26,24 @@ export default function PostLayout({ content, next, prev, children, locale = 'en
       <article className="journal-article">
         <header className="article-masthead">
           <div className="article-topline">
-            <Link href={localizedHref(`/${basePath}`, locale)}>
-              <ArrowLeft size={16} aria-hidden="true" /> {t.allBlogs}
+            <Link href={`/${basePath}`}>
+              <ArrowLeft size={16} aria-hidden="true" /> All blogs
             </Link>
-            <time dateTime={date}>
-              {formatDate(date, locale === 'zh' ? 'zh-CN' : siteMetadata.locale)}
-            </time>
+            <time dateTime={date}>{formatDate(date, siteMetadata.locale)}</time>
           </div>
           <h1>{title}</h1>
           <div className="article-provenance">
-            <Link href={localizedHref('/about', locale)}>{siteMetadata.author}</Link>
-            <span>
-              {locale === 'zh'
-                ? `约 ${Math.ceil(readingTime.minutes)} 分钟阅读`
-                : readingTime?.text}
-            </span>
+            <Link href={'/about'}>{siteMetadata.author}</Link>
+            <span>{readingTime?.text}</span>
             <div className="flex flex-wrap gap-y-1">
               {tags?.map((tag) => (
-                <Tag key={tag} text={tag} locale={locale} />
+                <Tag key={tag} text={tag} />
               ))}
             </div>
           </div>
         </header>
         <div className="article-reading-layout">
-          <ArticleToc key={slug} headings={toc} locale={locale} />
+          <ArticleToc key={slug} headings={toc} />
           <div id="post-body" className="article-body prose dark:prose-invert">
             {children}
           </div>
@@ -64,17 +55,17 @@ export default function PostLayout({ content, next, prev, children, locale = 'en
         )}
         <footer className="article-pagination">
           {prev && (
-            <Link href={localizedHref(`/${prev.path}`, locale)}>
+            <Link href={`/${prev.path}`}>
               <span>
-                <ArrowLeft size={16} aria-hidden="true" /> {t.previous}
+                <ArrowLeft size={16} aria-hidden="true" /> Previous Post
               </span>
               <strong>{prev.title}</strong>
             </Link>
           )}
           {next && (
-            <Link href={localizedHref(`/${next.path}`, locale)}>
+            <Link href={`/${next.path}`}>
               <span>
-                {t.next} <ArrowRight size={16} aria-hidden="true" />
+                Next Post <ArrowRight size={16} aria-hidden="true" />
               </span>
               <strong>{next.title}</strong>
             </Link>

@@ -83,6 +83,21 @@ module.exports = () => {
     async redirects() {
       return [
         {
+          source: '/zh/search.json',
+          destination: '/search.json',
+          permanent: true,
+        },
+        {
+          source: '/zh',
+          destination: '/',
+          permanent: true,
+        },
+        {
+          source: '/zh/:path+',
+          destination: '/:path+',
+          permanent: true,
+        },
+        {
           source: '/blog/css-select-properties',
           destination: '/blog/controlling-text-selection-and-clicks-with-css',
           permanent: true,
