@@ -14,10 +14,7 @@ export default function DesktopNav() {
       {headerNavLinks
         .filter((link) => link.href !== '/')
         .map((link) => {
-          const active =
-            pathname === link.href ||
-            pathname.startsWith(`${link.href}/`) ||
-            (link.href === '/blog' && pathname === '/')
+          const active = pathname === link.href || pathname.startsWith(`${link.href}/`)
           return (
             <Link key={link.href} href={link.href} aria-current={active ? 'page' : undefined}>
               {link.label}
