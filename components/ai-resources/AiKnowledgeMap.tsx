@@ -4,40 +4,11 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Link2, X } from 'lucide-react'
 import Link from '@/components/Link'
-import {
-  aiCategories,
-  aiReadingPaths,
-  aiResources,
-  aiTopics,
-  isAiCategory,
-  type AiTopic,
-} from '@/data/aiResources'
-import {
-  aiCopy,
-  aiLibraryPath,
-  aiMapPath,
-  retrievalTutorial,
-  updateAiSearch,
-} from '../../lib/ai-resources'
-
-const branches = [
-  { label: 'grounding', topics: ['retrieval', 'embeddings'] },
-  { label: 'actions', topics: ['tools', 'agents'] },
-  { label: 'outputs', topics: ['outputs', 'guardrails'] },
-] as const
-
-function Line({ dashed = false }: { dashed?: boolean }) {
-  return (
-    <div
-      className={
-        dashed
-          ? '[.ai-resources_&]:h-4 [.ai-resources_&]:w-0 [.ai-resources_&]:[justify-self:center] [.ai-resources_&]:[background:none] [.ai-resources_&]:[border-left:1px_dashed_var(--wire)] [.ai-resources_.lane_&]:h-full [.ai-resources_.map-path-node_&]:h-3'
-          : '[.ai-resources_&]:h-4 [.ai-resources_&]:w-[1px] [.ai-resources_&]:[justify-self:center] [.ai-resources_&]:bg-[var(--wire)] [.ai-resources_.lane_&]:h-full [.ai-resources_.map-path-node_&]:h-3'
-      }
-      aria-hidden="true"
-    />
-  )
-}
+import AgentMapCanvas from './AgentMapCanvas'
+import { aiCategories, isAiCategory } from '@/data/aiCategories'
+import { aiAgentNodes, aiAgentEdges, aiTopics, type AiTopic } from '@/data/aiRoadmap'
+import { aiResources } from '@/data/aiResources'
+import { aiCopy, aiLibraryPath, aiMapPath, updateAiSearch } from '../../lib/ai-resources'
 
 function CopyTopicLink({ href }: { href: string }) {
   const [feedback, setFeedback] = useState<'copied' | 'failed'>()
@@ -80,7 +51,7 @@ function MapContent({ selected }: { selected: AiTopic | null }) {
   const map = useRef<HTMLElement>(null)
   const requestedFocus = useRef<AiTopic | 'drawer' | null>(null)
   const topic = selected ? aiTopics[selected] : null
-  const entries = selected ? aiResources.filter((resource) => resource.notes[selected]) : []
+  const entries = selected ? aiResources.filter((resource) => resource.tags.includes(selected)) : []
 
   useEffect(() => {
     if (!requestedFocus.current) return
@@ -107,24 +78,19 @@ function MapContent({ selected }: { selected: AiTopic | null }) {
     updateAiSearch({ topic: null })
   }
 
-  function node(key: AiTopic) {
-    return (
-      <button
-        type="button"
-        data-topic={key}
-        className={`node [.ai-resources_&]:grid [.ai-resources_&]:min-h-[46px] [.ai-resources_&]:min-w-0 [.ai-resources_&]:place-items-center [.ai-resources_&]:[border-radius:8px_11px_7px_10px] [.ai-resources_&]:[padding:0.5rem_0.35rem] [.ai-resources_&]:text-center [.ai-resources_&]:text-[clamp(0.76rem,_1.6vw,_1rem)] [.ai-resources_&]:leading-[1.25] [.ai-resources_&]:font-[670] [.ai-resources_&]:[overflow-wrap:anywhere] [.ai-resources_&]:text-[var(--ink)] [.ai-resources_&]:[background:var(--node-paper,_var(--surface))] [.ai-resources_&]:[border:1px_solid_var(--wire)] [.ai-resources_&]:[transition:background-color_160ms_ease,_border-color_160ms_ease] motion-reduce:[.ai-resources_&]:transition-none [.ai-resources_&:hover]:[border-color:var(--ink)] [.ai-resources_&:hover]:bg-[var(--mark)] [.ai-resources_&:hover]:text-[#242517] [.ai-resources_&[aria-pressed='true']]:[border-color:#665524] [.ai-resources_&[aria-pressed='true']]:bg-[var(--mark)] [.ai-resources_&[aria-pressed='true']]:text-[#242517] max-[375.01px]:[.ai-resources_.lane_&]:px-[0.18rem] max-[375.01px]:[.ai-resources_.lane_&]:text-[0.72rem] [.ai-resources_.trunk_&]:[width:min(85%,_14rem)] ${key === 'models' ? "[.ai-resources_.node&]:[border-color:var(--ink)] [.ai-resources_.node&]:bg-[var(--ink)] [.ai-resources_.node&]:text-[var(--paper)] [.ai-resources_.node&:hover]:bg-[var(--mark)] [.ai-resources_.node&:hover]:text-[#242517] [.ai-resources_.node&[aria-pressed='true']]:[border-color:#665524] [.ai-resources_.node&[aria-pressed='true']]:bg-[var(--mark)] [.ai-resources_.node&[aria-pressed='true']]:text-[#242517]" : ''}`}
-        aria-controls="ai-topic-drawer"
-        aria-pressed={selected === key}
-        onClick={() => openTopic(key)}
-      >
-        {aiCategories[key]}
-      </button>
-    )
-  }
+  const neighbors = new Set<AiTopic>()
+  const connections = aiAgentEdges.filter((edge) => {
+    if (edge.source !== selected && edge.target !== selected) return false
+    neighbors.add(edge.source === selected ? edge.target : edge.source)
+    return true
+  })
+  const visibleNodes = new Map<AiTopic, { x: number; y: number }>(
+    aiAgentNodes.map(({ topic, x, y }) => [topic, { x, y }])
+  )
 
   return (
     <div
-      className="map-layout [.ai-resources_&_>_section]:min-w-0 min-[760px]:[.ai-resources_&[data-drawer-open]]:grid min-[760px]:[.ai-resources_&[data-drawer-open]]:grid-cols-[minmax(0,_1.55fr)_minmax(17rem,_1fr)]"
+      className="map-layout [.ai-resources_&_>_section]:min-w-0"
       data-drawer-open={selected ? '' : undefined}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && selected) {
@@ -133,79 +99,70 @@ function MapContent({ selected }: { selected: AiTopic | null }) {
         }
       }}
     >
-      <section aria-labelledby="ai-map-title">
-        <header className="intro [.ai-resources_&]:[padding:clamp(1.1rem,_4%,_2.3rem)_clamp(0.9rem,_4%,_2.2rem)_0.5rem] [.ai-resources_&_h1]:text-[clamp(2rem,_5.4vw,_3.6rem)] [.ai-resources_&_h1]:leading-[1.06] [.ai-resources_&_h1]:font-[710] [.ai-resources_&_h1]:tracking-[-0.04em] [.ai-resources_&_h1]:text-balance [.ai-resources_&_p]:mt-[0.6rem] [.ai-resources_&_p]:max-w-[52ch] [.ai-resources_&_p]:text-[var(--quiet)] [.ai-resources[data-view='tutorial']_&]:mx-auto [.ai-resources[data-view='tutorial']_&]:[width:min(100%,_53rem)] [.ai-resources[data-view='tutorial']_&]:[padding-inline:clamp(1rem,_5%,_3rem)]">
-          <h1 id="ai-map-title">{t.mapTitle}</h1>
-          <p>{t.intro}</p>
-        </header>
-        <nav
-          className="map [.ai-resources_&]:[margin:1.1rem_clamp(0.55rem,_3.25%,_2rem)] [.ai-resources_&]:[background-image:radial-gradient(circle,_var(--rule)_0.9px,_transparent_1.05px)] [.ai-resources_&]:[background-size:17px_17px] [.ai-resources_&]:[padding:0.8rem_clamp(0.35rem,_2.5%,_1.5rem)_1.2rem] max-[375.01px]:[.ai-resources_&]:mx-[0.35rem] max-[375.01px]:[.ai-resources_&]:px-[0.2rem]"
-          ref={map}
-          aria-label={t.mapNavigation}
-        >
-          <div className="trunk [.ai-resources_&]:grid [.ai-resources_&]:[justify-items:center]">
-            {node('literacy')}
-            <Line />
-          </div>
-          {aiReadingPaths.map((path) => (
-            <section
-              className="map-path [.ai-resources_&]:[margin-block:0.75rem_1.25rem] [.ai-resources_&]:[border-top:1px_solid_var(--rule)] [.ai-resources_&]:[padding-block-start:0.6rem] [.ai-resources_&_h2]:mb-[0.65rem] [.ai-resources_&_h2]:text-center [.ai-resources_&_h2]:text-[0.9rem] [.ai-resources_&_h2]:font-[680] [.ai-resources_&_h2]:text-[var(--quiet)]"
-              aria-label={path.title}
-              key={path.title}
-            >
-              <h2>{path.title}</h2>
-              <div className="includes [.ai-resources_&]:relative [.ai-resources_&]:grid [.ai-resources_&]:grid-cols-[repeat(3,_minmax(0,_1fr))] [.ai-resources_&::after]:absolute [.ai-resources_&::after]:[inset-inline:16.6667%] [.ai-resources_&::after]:bottom-0 [.ai-resources_&::after]:[content:''] [.ai-resources_&::after]:[border-top:1px_dashed_var(--wire)] [.ai-resources_&::before]:absolute [.ai-resources_&::before]:[inset-inline:16.6667%] [.ai-resources_&::before]:top-0 [.ai-resources_&::before]:[content:''] [.ai-resources_&::before]:[border-top:1px_solid_var(--wire)] [.ai-resources_.map-path_&::after]:[content:none]">
-                {path.lanes.map((lane) => (
-                  <div
-                    className="lane [.ai-resources_&]:grid [.ai-resources_&]:min-w-0 [.ai-resources_&]:[grid-auto-rows:max-content] [.ai-resources_&]:grid-rows-[1rem_auto] [.ai-resources_&]:[padding-inline:clamp(0.12rem,_1.1vw,_0.65rem)] max-[375.01px]:[.ai-resources_&]:px-[0.18rem] [.ai-resources_&_p]:[margin:0_0_0.35rem] [.ai-resources_&_p]:[justify-self:center] [.ai-resources_&_p]:bg-[var(--paper)] [.ai-resources_&_p]:[padding:0_0.3rem] [.ai-resources_&_p]:text-center [.ai-resources_&_p]:text-[0.77rem] [.ai-resources_&_p]:font-[650] [.ai-resources_&_p]:text-[var(--quiet)]"
-                    key={lane.title}
-                  >
-                    <Line />
-                    <p>{lane.title}</p>
-                    {lane.topics.map((key, index) => (
-                      <div className="map-path-node [.ai-resources_&]:grid" key={key}>
-                        {index > 0 && <Line />}
-                        {node(key)}
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            </section>
-          ))}
-          <div className="trunk [.ai-resources_&]:grid [.ai-resources_&]:[justify-items:center]">
-            {node('models')}
-            <Line />
-            {node('context')}
-            <Line />
-          </div>
-          <div className="includes [.ai-resources_&]:relative [.ai-resources_&]:grid [.ai-resources_&]:grid-cols-[repeat(3,_minmax(0,_1fr))] [.ai-resources_&::after]:absolute [.ai-resources_&::after]:[inset-inline:16.6667%] [.ai-resources_&::after]:bottom-0 [.ai-resources_&::after]:[content:''] [.ai-resources_&::after]:[border-top:1px_dashed_var(--wire)] [.ai-resources_&::before]:absolute [.ai-resources_&::before]:[inset-inline:16.6667%] [.ai-resources_&::before]:top-0 [.ai-resources_&::before]:[content:''] [.ai-resources_&::before]:[border-top:1px_solid_var(--wire)] [.ai-resources_.map-path_&::after]:[content:none]">
-            {branches.map(({ label, topics }) => (
-              <div
-                className={`lane [.ai-resources_&]:grid [.ai-resources_&]:min-w-0 [.ai-resources_&]:grid-rows-[1rem_auto_1fr_0.75rem_1fr_1rem] [.ai-resources_&]:[padding-inline:clamp(0.12rem,_1.1vw,_0.65rem)] max-[375.01px]:[.ai-resources_&]:px-[0.18rem] [.ai-resources_&_p]:[margin:0_0_0.35rem] [.ai-resources_&_p]:[justify-self:center] [.ai-resources_&_p]:bg-[var(--paper)] [.ai-resources_&_p]:[padding:0_0.3rem] [.ai-resources_&_p]:text-center [.ai-resources_&_p]:text-[0.77rem] [.ai-resources_&_p]:font-[650] [.ai-resources_&_p]:text-[var(--quiet)] ${label}`}
-                key={label}
-                role="group"
-                aria-label={t[label]}
+      <section aria-label="AI agent knowledge map">
+        <nav ref={map} aria-label="AI agent concept network">
+          <AgentMapCanvas>
+            <div className="relative h-[920px] w-full min-w-[1000px]">
+              <svg
+                className="pointer-events-none absolute inset-0 h-full w-full"
+                aria-hidden="true"
+                viewBox="0 0 1000 920"
+                preserveAspectRatio="none"
               >
-                <Line />
-                <p aria-hidden="true">{t[label]}</p>
-                {node(topics[0])}
-                <Line />
-                {node(topics[1])}
-                <Line dashed />
-              </div>
-            ))}
-          </div>
-          <div className="trunk [.ai-resources_&]:grid [.ai-resources_&]:[justify-items:center]">
-            <Line dashed />
-            {node('evaluation')}
-            <Line />
-            {node('responsible')}
-          </div>
+                {aiAgentEdges.map((edge) => {
+                  const source = visibleNodes.get(edge.source)!
+                  const target = visibleNodes.get(edge.target)!
+                  const active = edge.source === selected || edge.target === selected
+                  return (
+                    <line
+                      key={`${edge.source}:${edge.target}`}
+                      x1={`${source.x / 10}%`}
+                      y1={source.y}
+                      x2={`${target.x / 10}%`}
+                      y2={target.y}
+                      className={`stroke-[var(--wire)] transition-opacity motion-reduce:transition-none ${selected && !active ? 'opacity-10' : active ? 'stroke-[var(--forest)] opacity-100' : 'opacity-40'}`}
+                      strokeWidth={active ? 2 : 1}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )
+                })}
+              </svg>
+              {aiAgentNodes.map(({ topic: key, x, y }) => {
+                const active = selected === key
+                const connected = neighbors.has(key)
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    data-topic={key}
+                    aria-controls="ai-topic-drawer"
+                    aria-pressed={active}
+                    onClick={() => openTopic(key)}
+                    style={{ left: `${x / 10}%`, top: y }}
+                    className={`group absolute flex min-h-11 w-[150px] -translate-x-1/2 -translate-y-3 flex-col items-center justify-start gap-1 rounded-lg px-1 pb-1 text-center transition-opacity focus-visible:opacity-100 motion-reduce:transition-none ${selected && !active && !connected ? 'opacity-40 hover:opacity-100' : 'opacity-100'}`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`grid size-6 shrink-0 place-items-center rounded-full bg-[var(--paper)] ${active ? 'ring-2 ring-[var(--forest)] ring-offset-4 ring-offset-[var(--paper)]' : ''}`}
+                    >
+                      <span
+                        className={`block rounded-full border-2 border-[var(--forest)] transition-colors group-hover:bg-[var(--mark)] motion-reduce:transition-none ${active ? 'size-4 bg-[var(--forest)]' : connected ? 'size-3 bg-[var(--mark)]' : 'size-3 bg-[var(--paper)]'}`}
+                      />
+                    </span>
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[13px] leading-tight text-[var(--ink)] ${active ? 'bg-[var(--mark)] font-bold text-[#20291f]' : 'bg-[var(--paper)] font-medium'}`}
+                    >
+                      {aiCategories[key]}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </AgentMapCanvas>
         </nav>
       </section>
       <aside
-        className="focus [.ai-resources_&]:min-w-0 [.ai-resources_&]:[animation:ai-drawer-up_210ms_cubic-bezier(0.2,_0.7,_0.3,_1)] [.ai-resources_&]:bg-[var(--surface)] [.ai-resources_&]:[padding:clamp(1rem,_3%,_1.55rem)] [.ai-resources_&]:[border-top:1px_solid_var(--rule)] motion-reduce:[.ai-resources_.map-layout[data-drawer-open]_&]:animate-none min-[760px]:[.ai-resources_.map-layout[data-drawer-open]_&]:border-t-0 min-[760px]:[.ai-resources_.map-layout[data-drawer-open]_&]:[animation-name:ai-drawer-side] min-[760px]:[.ai-resources_.map-layout[data-drawer-open]_&]:[border-left:1px_solid_var(--rule)]"
+        className="focus max-[759px]:fixed max-[759px]:inset-x-0 max-[759px]:bottom-0 max-[759px]:z-50 max-[759px]:max-h-[60dvh] max-[759px]:overflow-y-auto max-[759px]:overscroll-contain [.ai-resources_&]:min-w-0 [.ai-resources_&]:[animation:ai-drawer-up_210ms_cubic-bezier(0.2,_0.7,_0.3,_1)] [.ai-resources_&]:bg-[var(--surface)] [.ai-resources_&]:p-[clamp(1rem,3%,1.55rem)] [.ai-resources_&]:[border-top:1px_solid_var(--rule)] min-[760px]:[.ai-resources_&]:fixed min-[760px]:[.ai-resources_&]:inset-y-0 min-[760px]:[.ai-resources_&]:right-0 min-[760px]:[.ai-resources_&]:z-50 min-[760px]:[.ai-resources_&]:w-[min(28rem,45vw)] min-[760px]:[.ai-resources_&]:overflow-y-auto min-[760px]:[.ai-resources_&]:overscroll-contain motion-reduce:[.ai-resources_.map-layout[data-drawer-open]_&]:animate-none min-[760px]:[.ai-resources_.map-layout[data-drawer-open]_&]:border-t-0 min-[760px]:[.ai-resources_.map-layout[data-drawer-open]_&]:[animation-name:ai-drawer-side] min-[760px]:[.ai-resources_.map-layout[data-drawer-open]_&]:[border-left:1px_solid_var(--rule)]"
         id="ai-topic-drawer"
         aria-labelledby={selected ? 'ai-drawer-title' : undefined}
         hidden={!selected}
@@ -218,7 +175,7 @@ function MapContent({ selected }: { selected: AiTopic | null }) {
               </h2>
               <button
                 type="button"
-                className="[.ai-resources_&]:min-h-11 [.ai-resources_&]:[flex:none] [.ai-resources_&]:rounded-[7px] [.ai-resources_&]:bg-transparent [.ai-resources_&]:[padding:0.28rem_0.55rem] [.ai-resources_&]:text-[0.83rem] [.ai-resources_&]:text-[var(--forest)] [.ai-resources_&]:[border:1px_solid_var(--rule)] [.ai-resources_&:hover]:[border-color:var(--wire)] [.ai-resources:lang(en)_&]:grid [.ai-resources:lang(en)_&]:w-11 [.ai-resources:lang(en)_&]:place-items-center [.ai-resources:lang(en)_&]:p-0"
+                className="[.ai-resources_&]:min-h-11 [.ai-resources_&]:[flex:none] [.ai-resources_&]:rounded-[7px] [.ai-resources_&]:bg-transparent [.ai-resources_&]:px-[0.55rem] [.ai-resources_&]:py-[0.28rem] [.ai-resources_&]:text-[0.83rem] [.ai-resources_&]:text-[var(--forest)] [.ai-resources_&]:[border:1px_solid_var(--rule)] [.ai-resources_&:hover]:[border-color:var(--wire)] [.ai-resources:lang(en)_&]:grid [.ai-resources:lang(en)_&]:w-11 [.ai-resources:lang(en)_&]:place-items-center [.ai-resources:lang(en)_&]:p-0"
                 aria-label={t.closeDrawer}
                 onClick={closeTopic}
               >
@@ -228,58 +185,60 @@ function MapContent({ selected }: { selected: AiTopic | null }) {
             <p className="lead [.ai-resources_&]:mt-[0.6rem] [.ai-resources_&]:max-w-[52ch] [.ai-resources_&]:text-[var(--quiet)]">
               {topic.description}
             </p>
-            {(selected === 'context' || selected === 'retrieval' || selected === 'evaluation') && (
-              <Link
-                className="[.ai-resources_&]:inline-flex [.ai-resources_&]:min-h-11 [.ai-resources_&]:items-center [.ai-resources_&]:border-0 [.ai-resources_&]:bg-transparent [.ai-resources_&]:[padding:0.25rem_0] [.ai-resources_&]:text-left [.ai-resources_&]:text-[0.88rem] [.ai-resources_&]:text-[var(--forest)] [.ai-resources_&]:underline [.ai-resources_&]:[text-underline-offset:0.16em]"
-                href={retrievalTutorial.path}
-              >
-                Try the tutorial · {retrievalTutorial.title}
-              </Link>
-            )}
             <div className="[.ai-resources_&]:mt-[1.15rem] [.ai-resources_&]:grid [.ai-resources_&]:gap-[1.2rem]">
               <section aria-labelledby="ai-drawer-resources">
-                <div className="[.ai-resources_&]:[margin:0_0_0.55rem] [.ai-resources_&]:flex [.ai-resources_&]:flex-wrap [.ai-resources_&]:items-center [.ai-resources_&]:justify-between [.ai-resources_&]:[gap:0.4rem_0.8rem]">
+                <div className="[.ai-resources_&]:m-0 [.ai-resources_&]:mb-[0.55rem] [.ai-resources_&]:flex [.ai-resources_&]:flex-wrap [.ai-resources_&]:items-center [.ai-resources_&]:justify-between [.ai-resources_&]:[gap:0.4rem_0.8rem]">
                   <h3 id="ai-drawer-resources">{t.curated}</h3>
                 </div>
-                <ul className="[.ai-resources_&_a]:font-[690] [.ai-resources_&_a]:[overflow-wrap:anywhere] [.ai-resources_&_li]:[padding:0.8rem_0] [.ai-resources_&_li]:[border-top:1px_solid_var(--rule)]">
+                <ul className="[.ai-resources_&_a]:font-[690] [.ai-resources_&_a]:[overflow-wrap:anywhere] [.ai-resources_&_li]:px-0 [.ai-resources_&_li]:py-[0.8rem] [.ai-resources_&_li]:[border-top:1px_solid_var(--rule)]">
+                  {entries.length === 0 && (
+                    <li className="text-sm text-[var(--quiet)]">
+                      Resources for this concept are still being curated. Explore its connections
+                      below.
+                    </li>
+                  )}
                   {entries.slice(0, 4).map((resource) => {
-                    const note = resource.notes[selected]
-                    if (!note) return null
                     return (
                       <li key={resource.href}>
                         <p className="[.ai-resources_&]:block [.ai-resources_&]:text-[0.81rem] [.ai-resources_&]:text-[var(--quiet)]">
                           {resource.provider}
                         </p>
                         <Link href={resource.href}>{resource.title}</Link>
-                        <p className="[.ai-resources_&]:[margin:0.2rem_0_0] [.ai-resources_&]:text-[0.91rem] [.ai-resources_&]:text-[var(--quiet)] [.ai-resources_.card-body_&]:mt-[0.45rem] [.ai-resources_.card-body_&]:max-w-[47ch]">
-                          {note}
-                        </p>
                       </li>
                     )
                   })}
                 </ul>
                 <Link
-                  className="[.ai-resources_&]:inline-flex [.ai-resources_&]:min-h-11 [.ai-resources_&]:items-center [.ai-resources_&]:border-0 [.ai-resources_&]:bg-transparent [.ai-resources_&]:[padding:0.25rem_0] [.ai-resources_&]:text-left [.ai-resources_&]:text-[0.88rem] [.ai-resources_&]:text-[var(--forest)] [.ai-resources_&]:underline [.ai-resources_&]:[text-underline-offset:0.16em]"
-                  href={`${aiLibraryPath}?category=${selected}`}
+                  className="[.ai-resources_&]:inline-flex [.ai-resources_&]:min-h-11 [.ai-resources_&]:items-center [.ai-resources_&]:border-0 [.ai-resources_&]:bg-transparent [.ai-resources_&]:px-0 [.ai-resources_&]:py-1 [.ai-resources_&]:text-left [.ai-resources_&]:text-[0.88rem] [.ai-resources_&]:text-[var(--forest)] [.ai-resources_&]:underline [.ai-resources_&]:[text-underline-offset:0.16em]"
+                  href={`${aiLibraryPath}?tag=${selected}`}
                 >
                   {t.browse}
                 </Link>
                 <CopyTopicLink key={selected} href={`${aiMapPath}?topic=${selected}`} />
               </section>
               <section
-                className="related [.ai-resources_&]:pt-[0.9rem] [.ai-resources_&]:[border-top:1px_solid_var(--rule)] [.ai-resources_&_button]:block [.ai-resources_&_button]:min-h-11 [.ai-resources_&_button]:w-full [.ai-resources_&_button]:border-0 [.ai-resources_&_button]:bg-transparent [.ai-resources_&_button]:[padding:0.65rem_0] [.ai-resources_&_button]:text-left [.ai-resources_&_button]:[border-top:1px_solid_var(--rule)] [.ai-resources_&_h3]:mb-[0.4rem]"
+                className="related [.ai-resources_&]:pt-[0.9rem] [.ai-resources_&]:[border-top:1px_solid_var(--rule)] [.ai-resources_&_button]:block [.ai-resources_&_button]:min-h-11 [.ai-resources_&_button]:w-full [.ai-resources_&_button]:border-0 [.ai-resources_&_button]:bg-transparent [.ai-resources_&_button]:px-0 [.ai-resources_&_button]:py-[0.65rem] [.ai-resources_&_button]:text-left [.ai-resources_&_button]:[border-top:1px_solid_var(--rule)] [.ai-resources_&_h3]:mb-[0.4rem]"
                 aria-labelledby="ai-drawer-related"
               >
                 <h3 id="ai-drawer-related">{t.connected}</h3>
                 <ul>
-                  {(Object.keys(topic.related) as AiTopic[]).map((key) => (
+                  {(connections.length
+                    ? connections.map((edge) => ({
+                        key: edge.source === selected ? edge.target : edge.source,
+                        description: edge.description,
+                      }))
+                    : (Object.keys(topic.related) as AiTopic[]).map((key) => ({
+                        key,
+                        description: topic.related[key],
+                      }))
+                  ).map(({ key, description }) => (
                     <li key={key}>
                       <button type="button" onClick={() => openTopic(key)}>
                         <span className="[.ai-resources_&]:block [.ai-resources_&]:font-[680] [.ai-resources_&]:text-[var(--forest)] [.ai-resources_.related_button:hover_&]:underline">
                           {aiCategories[key]}
                         </span>
                         <span className="[.ai-resources_&]:block [.ai-resources_&]:text-[0.81rem] [.ai-resources_&]:text-[var(--quiet)]">
-                          {topic.related[key]}
+                          {description}
                         </span>
                       </button>
                     </li>

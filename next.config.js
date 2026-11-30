@@ -83,6 +83,11 @@ module.exports = () => {
     async redirects() {
       return [
         {
+          source: '/ai-resources/tutorials/did-retrieval-help',
+          destination: '/ai-resources/map?topic=retrieval',
+          permanent: true,
+        },
+        {
           source: '/zh/search.json',
           destination: '/search.json',
           permanent: true,

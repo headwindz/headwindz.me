@@ -31,10 +31,4 @@
   }
 }
 
-.ai-resources[data-view='tutorial'] .intro,
-.ai-resources .retrieval-exercise {
-  width: min(100%, 53rem);
-  margin-inline: auto;
-  padding-inline: clamp(1rem, 5%, 3rem);
-}
 /* The shared forms plugin adds a ring on focus. Use the section outline alone. */

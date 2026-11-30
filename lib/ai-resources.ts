@@ -1,9 +1,5 @@
 export const aiLibraryPath = '/ai-resources'
 export const aiMapPath = '/ai-resources/map'
-export const retrievalTutorial = {
-  title: 'Did retrieval help?',
-  path: '/ai-resources/tutorials/did-retrieval-help',
-}
 
 export function updateAiSearch(values: Record<string, string | null>, push = false) {
   const url = new URL(window.location.href)
@@ -20,9 +16,9 @@ export const aiCopy = {
   brand: 'AI Resources',
   navigation: 'AI resources navigation',
   library: 'Resources',
-  map: 'Knowledge map',
-  mapTitle: 'AI Knowledge Map',
-  intro: 'Pick a topic to open its curated resources and see how it connects to other concepts.',
+  map: 'Roadmap',
+  intro:
+    'Explore the concepts behind AI agents and how they connect, from context and tools to execution and feedback.',
   category: 'Category',
   allCategories: 'All categories',
   clear: 'Clear filter',

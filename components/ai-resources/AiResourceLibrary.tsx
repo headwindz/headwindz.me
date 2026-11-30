@@ -4,22 +4,19 @@ import { Suspense, useRef } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { ArrowUpRight, ChevronDown } from 'lucide-react'
 import Link from '@/components/Link'
-import {
-  aiCategories,
-  resourceFormat,
-  aiResources,
-  isAiCategory,
-  type AiCategory,
-} from '@/data/aiResources'
+import { aiCategories, isAiCategory, type AiCategory } from '@/data/aiCategories'
+import type { AiTopic } from '@/data/aiRoadmap'
+import { resourceFormat, aiResources } from '@/data/aiResources'
 import { aiCopy, updateAiSearch } from '../../lib/ai-resources'
 
-function Library({ selected }: { selected: AiCategory | '' }) {
+function Library({ selected, tag = '' }: { selected: AiCategory | ''; tag?: AiTopic | '' }) {
   const t = aiCopy
   const categories = Object.keys(aiCategories) as AiCategory[]
   const categorySelect = useRef<HTMLSelectElement>(null)
-  const matches = selected
-    ? aiResources.filter((resource) => resource.notes[selected])
-    : aiResources
+  const matches = aiResources.filter(
+    (resource) =>
+      (!selected || resource.category === selected) && (!tag || resource.tags.includes(tag))
+  )
   const visibleCategories = selected ? [selected] : categories
   const count = matches.length
   const countLabel = `${count} ${count === 1 ? 'resource' : 'resources'}`
@@ -54,13 +51,14 @@ function Library({ selected }: { selected: AiCategory | '' }) {
           role="status"
         >
           {countLabel}
+          {tag ? ` tagged ${aiCategories[tag]}` : ''}
         </p>
-        {selected && (
+        {(selected || tag) && (
           <button
             type="button"
             className="[.ai-resources_&]:min-h-11 [.ai-resources_&]:border-0 [.ai-resources_&]:bg-transparent [.ai-resources_&]:[padding:0.25rem_0] [.ai-resources_&]:text-[0.85rem] [.ai-resources_&]:text-[var(--forest)] [.ai-resources_&]:underline [.ai-resources_&]:[text-underline-offset:0.18em]"
             onClick={() => {
-              updateAiSearch({ category: null })
+              updateAiSearch({ category: null, tag: null })
               categorySelect.current?.focus()
             }}
           >
@@ -69,7 +67,7 @@ function Library({ selected }: { selected: AiCategory | '' }) {
         )}
       </div>
       {visibleCategories.map((category) => {
-        const entries = matches.filter((resource) => resource.notes[category])
+        const entries = matches.filter((resource) => resource.category === category)
         if (!entries.length) return null
         const id = `ai-category-${category}`
         return (
@@ -81,7 +79,7 @@ function Library({ selected }: { selected: AiCategory | '' }) {
             <h2 id={id}>{aiCategories[category]}</h2>
             <ul>
               {entries.map((resource) => {
-                const cardCategories = categories.filter((key) => resource.notes[key])
+                const tags = resource.tags
                 const format = resourceFormat(resource)
                 return (
                   <li
@@ -103,23 +101,20 @@ function Library({ selected }: { selected: AiCategory | '' }) {
                           </span>
                         </Link>
                       </h3>
-                      <p className="[.ai-resources_&]:[margin:0.2rem_0_0] [.ai-resources_&]:text-[0.91rem] [.ai-resources_&]:text-[var(--quiet)] [.ai-resources_.card-body_&]:mt-[0.45rem] [.ai-resources_.card-body_&]:max-w-[47ch]">
-                        {resource.notes[category]}
-                      </p>
-                      {(format || cardCategories.length > 0) && (
+                      {(format || tags.length > 0) && (
                         <div className="[.ai-resources_&]:pointer-events-none [.ai-resources_&]:relative [.ai-resources_&]:mt-[0.3rem] [.ai-resources_&]:flex [.ai-resources_&]:flex-wrap [.ai-resources_&]:items-center [.ai-resources_&]:[gap:0_0.55rem] [.ai-resources_&]:text-xs [.ai-resources_&]:text-[var(--quiet)] [.ai-resources_&_button]:[pointer-events:auto] [.ai-resources_&_button]:min-h-7 [.ai-resources_&_button]:border-0 [.ai-resources_&_button]:bg-transparent [.ai-resources_&_button]:p-0 [.ai-resources_&_button]:text-left [.ai-resources_&_button]:text-[inherit] [.ai-resources_&_button]:text-[var(--forest)] [.ai-resources_&_button]:underline [.ai-resources_&_button]:[text-underline-offset:0.16em] [.ai-resources:lang(en)_&]:mt-[0.8rem] [.ai-resources:lang(en)_&]:gap-[0.35rem] [.ai-resources:lang(en)_&_button]:rounded-[7px] [.ai-resources:lang(en)_&_button]:bg-[var(--surface)] [.ai-resources:lang(en)_&_button]:px-[0.55rem] [.ai-resources:lang(en)_&_button]:no-underline [.ai-resources:lang(en)_&_button]:[border:1px_solid_var(--rule)] [.ai-resources:lang(en)_&_button:hover]:[border-color:var(--wire)] [.ai-resources:lang(en)_&_button:hover]:bg-[var(--halo)] [@media(pointer:_coarse)]:[.ai-resources_&_button]:min-h-11">
                           {format && (
                             <span className="[.ai-resources_&]:inline-flex [.ai-resources_&]:min-h-7 [.ai-resources_&]:items-center [.ai-resources_&]:rounded-[7px] [.ai-resources_&]:bg-[var(--halo)] [.ai-resources_&]:px-[0.55rem] [.ai-resources_&]:text-[var(--forest)]">
                               {format}
                             </span>
                           )}
-                          {cardCategories.map((key) => (
+                          {tags.map((key) => (
                             <button
                               key={key}
                               type="button"
                               aria-label={t.filterBy + aiCategories[key]}
                               onClick={() => {
-                                updateAiSearch({ category: key })
+                                updateAiSearch({ category: null, tag: key })
                                 categorySelect.current?.focus()
                               }}
                             >
@@ -141,8 +136,15 @@ function Library({ selected }: { selected: AiCategory | '' }) {
 }
 
 function LinkedLibrary() {
-  const category = useSearchParams().get('category')
-  return <Library selected={isAiCategory(category) ? category : ''} />
+  const params = useSearchParams()
+  const category = params.get('category')
+  const tag = params.get('tag')
+  return (
+    <Library
+      selected={isAiCategory(category) ? category : ''}
+      tag={isAiCategory(tag) && tag !== 'general' ? tag : ''}
+    />
+  )
 }
 
 export default function AiResourceLibrary() {
