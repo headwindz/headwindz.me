@@ -87,7 +87,7 @@ export default function AgentMapCanvas({ children }: { children: ReactNode }) {
         role="application"
         aria-label="Interactive AI agent map"
         tabIndex={0}
-        className={`relative h-[85dvh] min-h-[600px] touch-none overflow-hidden bg-[radial-gradient(circle,var(--rule)_0.8px,transparent_1px)] bg-[size:20px_20px] select-none lg:h-[1000px] ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+        className={`relative h-[85dvh] min-h-[600px] touch-none overflow-hidden rounded-b-2xl bg-[radial-gradient(circle,var(--journal-rule)_0.7px,transparent_1px),radial-gradient(ellipse_at_center,var(--notebook-note),var(--journal-paper)_72%)] bg-size-[24px_24px,100%_100%] select-none lg:h-[1000px] ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
         onPointerDown={(event) => {
           if (event.button !== 0) return
           if (pointers.current.size === 0) {
@@ -194,7 +194,7 @@ export default function AgentMapCanvas({ children }: { children: ReactNode }) {
         </div>
       </div>
       <div
-        className="absolute right-3 bottom-3 flex items-center gap-1 rounded-lg border border-[var(--wire)] bg-[var(--surface)] p-1 text-[var(--ink)]"
+        className="absolute top-3 right-3 flex items-center gap-1 rounded-xl border border-[var(--journal-rule)] bg-[var(--journal-card)] p-1 text-[var(--journal-ink)] shadow-lg sm:top-5 sm:right-5"
         aria-label="Map controls"
         role="group"
       >
@@ -203,7 +203,7 @@ export default function AgentMapCanvas({ children }: { children: ReactNode }) {
           aria-label="Zoom out"
           disabled={camera.scale <= 0.2}
           onClick={() => zoom(1 / 1.25)}
-          className="grid size-11 place-items-center rounded hover:bg-[var(--mark)] disabled:cursor-default disabled:opacity-40"
+          className="grid size-11 place-items-center rounded hover:bg-[var(--notebook-mark)] disabled:cursor-default disabled:opacity-40"
         >
           <Minus size={18} />
         </button>
@@ -215,7 +215,7 @@ export default function AgentMapCanvas({ children }: { children: ReactNode }) {
           aria-label="Zoom in"
           disabled={camera.scale >= 2.5}
           onClick={() => zoom(1.25)}
-          className="grid size-11 place-items-center rounded hover:bg-[var(--mark)] disabled:cursor-default disabled:opacity-40"
+          className="grid size-11 place-items-center rounded hover:bg-[var(--notebook-mark)] disabled:cursor-default disabled:opacity-40"
         >
           <Plus size={18} />
         </button>
@@ -224,7 +224,7 @@ export default function AgentMapCanvas({ children }: { children: ReactNode }) {
           aria-label="Fit map"
           title="Fit map (0)"
           onClick={fit}
-          className="grid size-11 place-items-center rounded hover:bg-[var(--mark)]"
+          className="grid size-11 place-items-center rounded hover:bg-[var(--notebook-mark)]"
         >
           <Maximize size={18} />
         </button>
