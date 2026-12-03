@@ -1,8 +1,8 @@
 const headerNavLinks = [
   { href: '/', label: 'Home' },
   { href: '/blog', label: 'Blogs' },
-  { href: '/ai-resources', label: 'AI' },
   { href: '/projects', label: 'Projects' },
+  { href: '/ai-resources', label: 'AI' },
   { href: '/tags', label: 'Tags' },
 ] as const
 

@@ -2,20 +2,22 @@
 
 import { Suspense, useRef } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { ArrowUpRight, ChevronDown, SlidersHorizontal } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, X } from 'lucide-react'
 import Link from '@/components/Link'
 import { aiCategories, isAiCategory, type AiCategory } from '@/data/aiCategories'
 import type { AiTopic } from '@/data/aiRoadmap'
 import { resourceFormat, aiResources } from '@/data/aiResources'
-import { aiCopy, updateAiSearch } from '../../lib/ai-resources'
+import { updateAiSearch } from '../../lib/ai-resources'
+
+const categories = Object.keys(aiCategories) as AiCategory[]
+const populatedCategories = categories.filter((category) =>
+  aiResources.some((resource) => resource.category === category)
+)
 
 function Library({ selected, tag = '' }: { selected: AiCategory | ''; tag?: AiTopic | '' }) {
-  const t = aiCopy
-  const categories = Object.keys(aiCategories) as AiCategory[]
-  const categorySelect = useRef<HTMLSelectElement>(null)
-  const matches = aiResources.filter(
-    (resource) =>
-      (!selected || resource.category === selected) && (!tag || resource.tags.includes(tag))
+  const topicSelect = useRef<HTMLSelectElement>(null)
+  const matches = aiResources.filter((resource) =>
+    tag ? resource.tags.includes(tag) : !selected || resource.category === selected
   )
   const visibleCategories = selected ? [selected] : categories
   const count = matches.length
@@ -23,46 +25,54 @@ function Library({ selected, tag = '' }: { selected: AiCategory | ''; tag?: AiTo
 
   return (
     <section className="px-4 py-5 sm:px-8 sm:py-7" aria-label="Resource catalog">
-      <div className="border-b border-[var(--journal-rule)] pb-4">
-        <label className="relative grid max-w-72 gap-1 text-xs font-semibold text-[var(--journal-muted)] [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:right-3 [&>svg]:bottom-3.5">
-          <span className="flex items-center gap-1.5">
-            <SlidersHorizontal size={13} aria-hidden="true" />
-            {t.category}
-          </span>
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+        <label className="relative grid w-full max-w-72 gap-1 text-xs font-semibold text-[var(--journal-muted)]">
+          Topics
           <select
-            ref={categorySelect}
-            className="min-h-11 w-full cursor-pointer appearance-none rounded-lg border border-[var(--journal-rule)] bg-[var(--journal-card)] bg-none py-2 pr-9 pl-3 text-sm font-medium text-[var(--journal-ink)] focus:ring-0"
+            ref={topicSelect}
+            className="min-h-11 w-full cursor-pointer appearance-none truncate rounded-lg border border-[var(--journal-rule)] bg-[var(--journal-card)] bg-none py-2 pr-9 pl-3 text-sm font-medium text-[var(--journal-ink)] focus:ring-0"
             value={selected}
-            onChange={(event) => updateAiSearch({ category: event.target.value })}
+            onChange={(event) => updateAiSearch({ category: event.target.value, tag: null }, true)}
           >
-            <option value="">{t.allCategories}</option>
-            {categories.map((category) => (
+            <option value="">All topics</option>
+            {selected && !populatedCategories.includes(selected) && (
+              <option value={selected}>{aiCategories[selected]}</option>
+            )}
+            {populatedCategories.map((category) => (
               <option key={category} value={category}>
                 {aiCategories[category]}
               </option>
             ))}
           </select>
-          <ChevronDown size={16} aria-hidden="true" />
+          <ChevronDown
+            size={16}
+            className="pointer-events-none absolute right-3 bottom-3.5"
+            aria-hidden="true"
+          />
         </label>
-      </div>
-      <div className="flex min-h-12 items-center justify-between gap-3">
-        <p className="text-sm text-[var(--journal-muted)]" role="status">
-          {countLabel}
-          {tag ? ` tagged ${aiCategories[tag]}` : ''}
-        </p>
-        {(selected || tag) && (
+        {tag && (
           <button
             type="button"
-            className="min-h-11 shrink-0 text-sm font-semibold text-[var(--journal-accent)] underline underline-offset-4"
+            aria-label={`Remove tag ${aiCategories[tag]}`}
+            className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-[var(--journal-rule)] bg-[var(--notebook-note)] px-3 text-left text-sm text-[var(--journal-ink)] hover:border-[var(--journal-accent)]"
             onClick={() => {
-              updateAiSearch({ category: null, tag: null })
-              categorySelect.current?.focus()
+              updateAiSearch({ category: null, tag: null }, true)
+              topicSelect.current?.focus()
             }}
           >
-            {t.clear}
+            Tag: {aiCategories[tag]}
+            <X size={15} className="shrink-0" aria-hidden="true" />
           </button>
         )}
       </div>
+      <p className="flex min-h-12 items-center text-sm text-[var(--journal-muted)]" role="status">
+        {countLabel}
+      </p>
+      {count === 0 && (
+        <p className="border-t border-[var(--journal-rule)] py-4 text-sm text-[var(--journal-muted)]">
+          {tag ? 'No resources have this tag yet.' : 'No resources are filed under this topic yet.'}
+        </p>
+      )}
       {visibleCategories.map((category) => {
         const entries = matches.filter((resource) => resource.category === category)
         if (!entries.length) return null
@@ -115,12 +125,15 @@ function Library({ selected, tag = '' }: { selected: AiCategory | ''; tag?: AiTo
                             <button
                               key={key}
                               type="button"
-                              aria-label={t.filterBy + aiCategories[key]}
+                              aria-label={`Filter by tag ${aiCategories[key]}`}
                               aria-pressed={tag === key}
                               className="pointer-events-auto min-h-8 rounded-md border border-[var(--journal-rule)] px-2 text-left text-[var(--journal-muted)] hover:border-[var(--journal-muted)] hover:text-[var(--journal-accent)] aria-pressed:bg-[var(--notebook-note)] [@media(pointer:coarse)]:min-h-11"
                               onClick={() => {
-                                updateAiSearch({ category: null, tag: key })
-                                categorySelect.current?.focus()
+                                updateAiSearch(
+                                  { category: null, tag: tag === key ? null : key },
+                                  true
+                                )
+                                topicSelect.current?.focus()
                               }}
                             >
                               {aiCategories[key]}
@@ -143,13 +156,9 @@ function Library({ selected, tag = '' }: { selected: AiCategory | ''; tag?: AiTo
 function LinkedLibrary() {
   const params = useSearchParams()
   const category = params.get('category')
-  const tag = params.get('tag')
-  return (
-    <Library
-      selected={isAiCategory(category) ? category : ''}
-      tag={isAiCategory(tag) && tag !== 'general' ? tag : ''}
-    />
-  )
+  const tagParam = params.get('tag')
+  const tag = isAiCategory(tagParam) && tagParam !== 'general' ? tagParam : ''
+  return <Library selected={!tag && isAiCategory(category) ? category : ''} tag={tag} />
 }
 
 export default function AiResourceLibrary() {

@@ -34,14 +34,14 @@ export default function AiResourcesShell({
           aria-label={aiCopy.navigation}
           className="flex min-h-16 items-center justify-between gap-2 border-b border-[var(--journal-rule)] px-4 sm:px-8"
         >
-          <span className="flex items-center gap-2 text-sm font-semibold">
+          <div className="flex items-center gap-2 text-sm font-semibold">
             <Network
               size={18}
               className="hidden text-[var(--journal-accent)] min-[380px]:block"
               aria-hidden="true"
             />
-            {aiCopy.brand}
-          </span>
+            {library ? <h1>{aiCopy.brand}</h1> : <span>{aiCopy.brand}</span>}
+          </div>
           <div className="flex gap-1">
             {views.map(({ key, label, path, Icon }) => (
               <Link
@@ -56,16 +56,16 @@ export default function AiResourcesShell({
             ))}
           </div>
         </nav>
-        <div className="border-b border-[var(--journal-rule)] px-5 py-6 sm:px-8 sm:py-8">
-          <h1 className="text-[clamp(2rem,5vw,3.5rem)] leading-tight font-semibold tracking-tight">
-            {library ? 'AI resource library' : 'AI agent roadmap'}
-          </h1>
-          <p className="mt-2 max-w-[65ch] text-sm leading-relaxed text-[var(--journal-muted)] sm:text-base">
-            {library
-              ? 'Curated courses, documentation, and guides for understanding AI and building with language models.'
-              : 'Select a topic to explore its connections and resources.'}
-          </p>
-        </div>
+        {!library && (
+          <div className="border-b border-[var(--journal-rule)] px-5 py-6 sm:px-8 sm:py-8">
+            <h1 className="text-[clamp(2rem,5vw,3.5rem)] leading-tight font-semibold tracking-tight">
+              AI agent roadmap
+            </h1>
+            <p className="mt-2 max-w-[65ch] text-sm leading-relaxed text-[var(--journal-muted)] sm:text-base">
+              Select a topic to explore its connections and resources.
+            </p>
+          </div>
+        )}
       </header>
       {children}
     </article>
