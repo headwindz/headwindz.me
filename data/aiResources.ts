@@ -311,4 +311,11 @@ export const aiResources: AiResource[] = [
     category: 'sub-agents',
     tags: ['sub-agents', 'harness'],
   },
+  {
+    title: 'Harness engineering: leveraging Codex in an agent-first world',
+    provider: 'Ryan Lopopolo, OpenAI',
+    href: 'https://openai.com/index/harness-engineering/',
+    category: 'harness',
+    tags: ['harness', 'context-engineering', 'loop-engineering', 'observability', 'verification'],
+  },
 ]

@@ -114,6 +114,8 @@ export const aiTopics: Record<
       'tool-systems': 'Configure the capabilities the runtime exposes.',
       memory: 'Persist state across sessions.',
       automation: 'Decide how the runtime starts and resumes jobs.',
+      'loop-engineering':
+        'Expose test results, review feedback, and runtime evidence to the agent.',
     },
   },
   memory: {
