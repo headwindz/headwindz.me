@@ -39,11 +39,63 @@ export function resourceFormat({ href }: AiResource) {
 // Curated AI resources.
 export const aiResources: AiResource[] = [
   {
+    title: "Your Ambition is your Agent's Bottleneck.",
+    provider: 'Addy Osmani',
+    href: 'https://x.com/addyosmani/status/2128026328871952420',
+    category: 'agents',
+    tags: ['agents', 'planning', 'verification', 'human-review'],
+  },
+  {
+    title: 'Agent Harness Engineering',
+    provider: 'DeepLearning.AI',
+    href: 'https://www.deeplearning.ai/courses/agent-harness-engineering',
+    category: 'general',
+    tags: ['harness', 'agent-loop', 'tool-systems', 'guardrails', 'human-review', 'memory'],
+  },
+  {
     title: 'How Anthropic builds software in 2026 with Katelyn Lesse',
     provider: 'The Pragmatic Engineer',
     href: 'https://www.youtube.com/watch?v=9oNvKMd7xJo',
     category: 'agents',
     tags: ['agents', 'automation', 'verification'],
+  },
+  {
+    title: 'Forward Deployed Engineer Roadmap',
+    provider: 'Amit Shekhar',
+    href: 'https://github.com/amitshekhariitbhu/forward-deployed-engineer-roadmap',
+    category: 'general',
+    tags: [
+      'systems',
+      'ml',
+      'models',
+      'context-engineering',
+      'retrieval',
+      'agents',
+      'evaluation',
+      'observability',
+      'security',
+    ],
+  },
+  {
+    title: 'AI Hero Learning Map',
+    provider: 'AI Hero',
+    href: 'https://www.aihero.dev/learn',
+    category: 'general',
+    tags: [
+      'models',
+      'agents',
+      'context-engineering',
+      'planning',
+      'loop-engineering',
+      'verification',
+    ],
+  },
+  {
+    title: 'The Rise of the AI Engineer',
+    provider: 'Latent Space',
+    href: 'https://latent.space/p/ai-engineer/',
+    category: 'literacy',
+    tags: ['literacy', 'models', 'systems'],
   },
   {
     title: 'Machine Learning Crash Course',
@@ -78,7 +130,7 @@ export const aiResources: AiResource[] = [
     provider: 'Anthropic, 2024',
     href: 'https://www.anthropic.com/research/building-effective-agents',
     category: 'agents',
-    tags: ['agents', 'agent-loop', 'sub-agents', 'loop-engineering'],
+    tags: ['agents', 'agent-loop', 'sub-agents', 'loop-engineering', 'tool-systems'],
   },
   {
     title: 'Evaluation best practices',
