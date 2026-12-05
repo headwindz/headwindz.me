@@ -3,7 +3,7 @@ title: 'Demystifying modern AI concepts'
 date: '2026-09-25'
 featured: true
 tags: ['ai', 'architecture', 'notes']
-summary: 'A comprehensive architectural breakdown of core modern AI building blocks: LLMs, workflows, agents, tools, MCP, skills, plugins, multi-agent systems, orchestrators, hooks, guardrails, and harnesses.'
+summary: 'A glossary of modern AI architecture, from LLMs, tools, and workflows to multi-agent orchestration, guardrails, harnesses, observability, and evals.'
 ---
 
 A model, a tool, a skill, and a harness solve different problems. The distinction becomes useful when deciding who chooses the next action, what software executes it, and where a result is checked.
@@ -862,6 +862,26 @@ A harness is essential in four primary engineering scenarios:
 - **CI/CD regression testing**: Testing prompt, model, or tool changes against a deterministic testbed before shipping agent updates to production.
 - **Trajectory collection for post-training**: Capturing complete, reproducible action trajectories and feedback loops for reinforcement learning (RLHF/RLAIF) or supervised fine-tuning.
 
+## 14. Observability
+
+**Observability** is the ability to investigate how a system behaved using the telemetry it emits. In an AI system, a run may cross a retriever, several model calls, and a handoff between agents. The final answer shows what reached the user. Telemetry gives you evidence about the steps that produced it. [OpenTelemetry observability primer](https://opentelemetry.io/docs/concepts/observability-primer/)
+
+- **Traces** follow individual requests. A trace groups timed operations called **spans**, such as retrieving documents, invoking a model, calling a tool, or handing off to another agent. Propagate the trace context across those boundaries so the operations can be connected.
+- **Metrics** summarize behavior across runs. Track request latency, token usage, and tool error rates to spot changes after a deployment.
+- **Logs** record individual events with details, such as why a lookup timed out. Include the trace ID so you can find the event while inspecting the affected run.
+
+Suppose the travel-policy agent quotes an outdated reimbursement limit. The retrieval span can show which document versions were returned, and the model span can identify which versions were passed into the prompt. If only the archived policy reached the model, investigate the retrieval and context assembly steps. If the current policy was present, inspect which passage the answer cited. Document IDs, version metadata, and timing can support that investigation without storing full prompts or policy text.
+
+## 15. Evals
+
+**Evaluations**, or **evals**, measure how well an AI system meets explicit criteria. An eval defines tasks and the evidence that counts as success. The evaluation harness sets up the tasks, runs the system, applies the graders, and records the results. [Evaluation best practices](https://developers.openai.com/api/docs/guides/evaluation-best-practices)
+
+For the travel-policy agent, make an eval case with a question and a fixed document collection containing both the current policy and an archived version. An **outcome check** can compare the cited document ID, effective date, and reimbursement limit with expected values. A **trajectory check** can inspect the retrieval span to see whether the current policy was found. Keep trajectory checks focused on steps that matter to the task so the agent can succeed through more than one valid route.
+
+Use deterministic checks for values you can compare directly. For judgments such as whether a summary omits an important exception, define a rubric and use human review or an LLM judge whose scores you check against human judgments. When outputs vary between runs, repeat cases to see whether a failure is consistent.
+
+Before changing the prompt, model, or retriever, run the same versioned suite against the baseline and the candidate. In production, use traces to investigate failures and turn representative cases into regression tests with sensitive details removed. For the outdated-policy failure, a fixture with both document versions lets you check whether a retrieval fix holds before the next release.
+
 ---
 
 # How the concepts connect: the unified architecture
@@ -881,6 +901,6 @@ The diagram is one possible arrangement. A workflow can contain an agent step, a
 
 An LLM generates a response from the context it receives. A workflow defines the sequence of steps, while an agent uses feedback from tools to decide what to do next. In a multi-agent system, each agent can work with a focused context, and an orchestrator coordinates the handoffs and combines the results.
 
-Start with one task and define what evidence would show it is complete. For the travel-policy example, that could be a summary whose reimbursement limits and effective date can be checked against the current policy. If the first attempt fails, trace where it failed. The system may need better retrieval, a tool to check the source, or a completion check in the harness. Add the component that addresses the gap you can observe.
+Start with one task and define what evidence would show it is complete. For the travel-policy example, that could be a summary whose reimbursement limits and effective date can be checked against the current policy. Use a trace to find where a run went wrong, then capture the failure in an eval case so you can test whether the fix holds.
 
 For a worked example of how an agent and a harness cooperate, see [AI agents and harnesses](/blog/ai-agents-and-harnesses-from-tool-loops-to-reliable-systems).
