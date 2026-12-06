@@ -13,7 +13,7 @@ export default function HomeProjects() {
         </Link>
       </div>
       <ul className="!list-none divide-y divide-[#3d4a42] border-y border-[#3d4a42] !pl-0">
-        {projects.map(({ title, href, imgSrc, summary, description }) => (
+        {projects.map(({ title, href, imgSrc, thumbnailSrc, summary, description }) => (
           <li key={title} className="min-w-0 !p-0">
             <Link
               href={href || '/projects'}
@@ -21,10 +21,11 @@ export default function HomeProjects() {
             >
               {imgSrc && (
                 <Image
-                  src={imgSrc}
+                  src={thumbnailSrc || imgSrc}
                   alt=""
                   width={544}
                   height={306}
+                  unoptimized={Boolean(thumbnailSrc)}
                   sizes="(max-width: 639px) 80px, 128px"
                   className="aspect-video w-20 shrink-0 self-start rounded border border-[#485a4e] object-cover sm:w-32"
                 />

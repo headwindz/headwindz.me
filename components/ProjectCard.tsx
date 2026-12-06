@@ -11,7 +11,7 @@ const Card = ({ title, description, imgSrc, href }) => {
 
   return (
     <div className="flex flex-col items-start md:flex-row">
-      <div className="relative w-full md:w-2/5">
+      <div className={imgSrc ? 'relative w-full md:w-2/5' : 'hidden'}>
         {imgSrc && (
           <>
             <button
@@ -56,7 +56,9 @@ const Card = ({ title, description, imgSrc, href }) => {
           </>
         )}
       </div>
-      <div className="flex min-w-0 flex-1 flex-col justify-between space-y-3 pt-4 md:pt-0 md:pl-6">
+      <div
+        className={`flex min-w-0 flex-1 flex-col justify-between space-y-3${imgSrc ? 'pt-4 md:pt-0 md:pl-6' : ''}`}
+      >
         <div className="space-y-2">
           <h2 className="font-sans text-[clamp(1.6rem,_3vw,_2rem)] leading-[1.3] font-semibold tracking-[-0.025em] text-gray-900 dark:text-gray-100">
             {href ? (

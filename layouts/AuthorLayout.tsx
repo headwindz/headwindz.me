@@ -24,7 +24,7 @@ export default function AuthorLayout({ children, content }: Props) {
                 alt={name}
                 width={72}
                 height={72}
-                className="size-12 shrink-0 rounded-lg object-cover ring-1 ring-[#c0df99]/35 sm:size-[72px]"
+                className="size-12 shrink-0 rounded-full object-cover ring-1 ring-[#c0df99]/35 sm:size-[72px]"
               />
             )}
             <div>
