@@ -54,13 +54,13 @@ Use a raw LLM when the task is self-contained, stateless, and strictly bounded t
 
 ### What is a workflow?
 
-A **workflow** follows application-defined control flow, such as a pipeline or state machine. Its steps can call models, branch on results, or retry. The path is constrained by code, neither the outputs nor the latency are necessarily deterministic.
+A **workflow** follows application-defined control flow, such as a pipeline or state machine. Its steps can call models, branch on results, or retry. Code constrains the possible paths. Outputs, latency, and cost can still vary with the steps each run takes.
 
 | Dimension          | Workflow                                  | Autonomous agent                    |
 | :----------------- | :---------------------------------------- | :---------------------------------- |
 | **Control flow**   | Application-defined graph / state machine | Model-driven ReAct loop             |
 | **Determinism**    | Defined control paths; outputs may vary   | Low (variable path each run)        |
-| **Latency & cost** | Predictable                               | Variable (can spiral if stuck)      |
+| **Latency & cost** | Bounded by configured steps and limits    | Varies with actions and loop limits |
 | **Flexibility**    | Rigid, handles expected paths             | Emergent, solves novel paths        |
 | **Failure mode**   | Step errors or incorrect model output     | Model hallucination / infinite loop |
 
@@ -177,6 +177,10 @@ For example, the assistant may keep the policy documents it has checked in short
 3. **Retrieve and generate.** Embed the question, find candidate chunks, then give the model the selected passage text and source metadata to use when generating its answer.
 
 A question about whether the company pays for hotel stays might retrieve a passage headed “Lodging reimbursement.” Chunk boundaries matter here. If the exception sits in the next chunk, retrieving only the first can produce an incomplete answer. RAG implements the **select** strategy and can retrieve from a document collection or from long-term memory.
+
+# Agents and their capabilities
+
+An agent uses tools and context to decide what to do next. MCP connects agents to external capabilities, skills supply task-specific instructions, and plugins can package those pieces for installation.
 
 ## 5. Autonomous agents
 
@@ -474,6 +478,10 @@ Use plugins when packaging capabilities for distribution across developers, team
 
 ---
 
+# Coordinating agents and workflows
+
+Multi-agent systems divide work among agents. An orchestrator can route that work, track progress, and combine results. The same orchestration responsibilities can arise in workflows that use a single agent.
+
 ## 9. Multi-agent systems
 
 ### What is a multi-agent system?
@@ -596,13 +604,17 @@ class Orchestrator {
 
 ### When to use an orchestrator
 
-Implement an orchestrator whenever your architecture spans:
+Use an orchestrator when coordination needs to outlive a single call or span independent tasks. Common cases include:
 
-- More than two collaborating agents
+- Parallel work whose results must be collected before the next step
 - Asynchronous task queues with checkpointing, pause, or resume requirements
 - Human-in-the-loop approvals interrupting long-running agent operations
 
 ---
+
+# Runtime controls
+
+The runtime harness hosts execution. Hooks give application code a place to run at lifecycle events. A hook can record telemetry or enforce a guardrail by checking a proposed action before it runs.
 
 ## 11. Hooks
 
@@ -862,6 +874,10 @@ A harness is essential in four primary engineering scenarios:
 - **CI/CD regression testing**: Testing prompt, model, or tool changes against a deterministic testbed before shipping agent updates to production.
 - **Trajectory collection for post-training**: Capturing complete, reproducible action trajectories and feedback loops for reinforcement learning (RLHF/RLAIF) or supervised fine-tuning.
 
+# Observing and evaluating behavior
+
+The runtime emits telemetry during execution. Observability uses that evidence to investigate behavior, and evaluations apply explicit criteria to outputs or recorded actions.
+
 ## 14. Observability
 
 **Observability** is the ability to investigate how a system behaved using the telemetry it emits. In an AI system, a run may cross a retriever, several model calls, and a handoff between agents. The final answer shows what reached the user. Telemetry gives you evidence about the steps that produced it. [OpenTelemetry observability primer](https://opentelemetry.io/docs/concepts/observability-primer/)
@@ -880,7 +896,17 @@ For the travel-policy agent, make an eval case with a question and a fixed docum
 
 Use deterministic checks for values you can compare directly. For judgments such as whether a summary omits an important exception, define a rubric and use human review or an LLM judge whose scores you check against human judgments. When outputs vary between runs, repeat cases to see whether a failure is consistent.
 
-Before changing the prompt, model, or retriever, run the same versioned suite against the baseline and the candidate. In production, use traces to investigate failures and turn representative cases into regression tests with sensitive details removed. For the outdated-policy failure, a fixture with both document versions lets you check whether a retrieval fix holds before the next release.
+Before changing the prompt, model, or retriever, run the same versioned suite against the baseline and the candidate.
+
+### Observability vs. evaluations
+
+|                       | Observability                                                  | Evaluations                                                                       |
+| --------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Question              | What happened during the run, and where should we investigate? | Did the run meet the criteria for this task?                                      |
+| Evidence              | Traces, metrics, and logs from the running system              | Outputs or traces assessed against expected values or a rubric                    |
+| Travel-policy example | A trace shows that only the archived policy reached the model. | The answer fails because its reimbursement limit differs from the current policy. |
+
+The same trace can serve both purposes. You can inspect its retrieval span to diagnose a failure, and an eval can grade that span against a requirement such as retrieving the current policy. When a production trace reveals a failure your suite misses, remove sensitive details and turn it into a regression case. For the travel-policy agent, include both document versions and check that the answer cites the current one and reports its reimbursement limit.
 
 ---
 
