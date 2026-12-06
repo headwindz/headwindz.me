@@ -1,6 +1,7 @@
 import { ReactNode } from 'react'
 import type { Authors } from 'contentlayer/generated'
 import Image from '@/components/Image'
+import HomeProjects from '@/components/HomeProjects'
 import SocialIcon from '@/components/social-icons'
 import AboutTerminal from '@/components/AboutTerminal'
 import siteMetadata from '@/data/siteMetadata'
@@ -18,7 +19,13 @@ export default function AuthorLayout({ children, content }: Props) {
         identity={
           <>
             {avatar && (
-              <Image src={avatar} alt={name} width={72} height={72} className="terminal-avatar" />
+              <Image
+                src={avatar}
+                alt={name}
+                width={72}
+                height={72}
+                className="size-12 shrink-0 rounded-lg object-cover ring-1 ring-[#c0df99]/35 sm:size-[72px]"
+              />
             )}
             <div>
               <h1>{name}</h1>
@@ -27,14 +34,35 @@ export default function AuthorLayout({ children, content }: Props) {
                 {company ? ` · ${company}` : ''}
               </p>
             </div>
-            <div className="terminal-socials">
-              <SocialIcon kind="github" size={6} href={github || siteMetadata.github} />
-              <SocialIcon kind="mail" href={email ? `mailto:${email}` : undefined} />
-              <SocialIcon kind="linkedin" href={linkedin} />
-              <SocialIcon kind="x" size={5.5} href={twitter || siteMetadata.x} />
-            </div>
           </>
         }
+        contactLinks={
+          <ul className="w-fit !list-none !pl-0 [&_li]:empty:hidden">
+            <li>
+              <SocialIcon
+                label="GitHub"
+                kind="github"
+                size={5}
+                href={github || siteMetadata.github}
+              />
+            </li>
+            <li>
+              <SocialIcon
+                label="Email"
+                kind="mail"
+                size={5}
+                href={email ? `mailto:${email}` : undefined}
+              />
+            </li>
+            <li>
+              <SocialIcon label="LinkedIn" kind="linkedin" size={5} href={linkedin} />
+            </li>
+            <li>
+              <SocialIcon label="X" kind="x" size={5} href={twitter || siteMetadata.x} />
+            </li>
+          </ul>
+        }
+        projects={<HomeProjects />}
       >
         {children}
       </AboutTerminal>

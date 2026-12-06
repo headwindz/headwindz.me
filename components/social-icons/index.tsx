@@ -32,9 +32,10 @@ type SocialIconProps = {
   kind: keyof typeof components
   href: string | undefined
   size?: number
+  label?: string
 }
 
-const SocialIcon = ({ kind, href, size = 8 }: SocialIconProps) => {
+const SocialIcon = ({ kind, href, size = 8, label }: SocialIconProps) => {
   if (
     !href ||
     (kind === 'mail' && !/^mailto:[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(href))
@@ -45,16 +46,17 @@ const SocialIcon = ({ kind, href, size = 8 }: SocialIconProps) => {
 
   return (
     <a
-      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-sm text-gray-500 transition-colors hover:text-gray-600"
+      className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md text-sm text-gray-500 transition-colors hover:text-gray-600 ${label ? 'px-2' : ''}`}
       target="_blank"
       rel="noopener noreferrer"
       href={href}
     >
-      <span className="sr-only">{kind}</span>
       <SocialSvg
+        aria-hidden="true"
         style={{ width: size * 4, height: size * 4 }}
         className={`hover:text-primary-500 dark:hover:text-primary-400 fill-current text-gray-700 dark:text-gray-200`}
       />
+      <span className={label ? undefined : 'sr-only'}>{label || kind}</span>
     </a>
   )
 }

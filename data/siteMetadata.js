@@ -7,7 +7,7 @@ const siteMetadata = {
   language: 'en-us',
   theme: 'dark', // system, dark or light
   siteUrl: 'https://headwindz.me',
-  siteRepo: 'https://github.com/headwindz/headwindz.run',
+  siteRepo: 'https://github.com/headwindz/headwindz.me',
   // socialBanner: `${process.env.BASE_PATH || ''}/static/images/twitter-card.png`,
   github: 'https://github.com/headwindz',
   x: 'https://x.com/headwindzzz',

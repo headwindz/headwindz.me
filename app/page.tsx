@@ -1,6 +1,5 @@
 import Link from '@/components/Link'
 import ArticlePreview from '@/components/ArticlePreview'
-import HomeProjects from '@/components/HomeProjects'
 import siteMetadata from '@/data/siteMetadata'
 import { formatDate } from 'pliny/utils/formatDate'
 import NewsletterForm from 'pliny/ui/NewsletterForm'
@@ -20,7 +19,7 @@ export default function Page() {
       </AuthorLayout>
       <section id="latest-writing" className="journal-latest writing-collection">
         <div className="section-heading">
-          <h2>Posts</h2>
+          <h2>Featured posts</h2>
           <Link href={'/blog'}>
             All posts <ArrowUpRight size={16} aria-hidden="true" />
           </Link>
@@ -50,7 +49,6 @@ export default function Page() {
         </ul>
         {featuredPosts.length === 0 && <p className="py-8">No featured posts.</p>}
       </section>
-      <HomeProjects />
       {siteMetadata.newsletter?.provider && (
         <div className="py-8">
           <NewsletterForm />

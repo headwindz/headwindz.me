@@ -1,32 +1,70 @@
 'use client'
 
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Terminal } from 'lucide-react'
+import { CornerDownLeft, Terminal } from 'lucide-react'
 
-const views = ['about', 'interests', 'opensource'] as const
+const views = ['whoami', 'opensource', 'projects', 'connect'] as const
 type View = (typeof views)[number]
+
+const illustrations: Record<View, string> = {
+  whoami: ` .------------------.
+ | $ whoami         |
+ |   headwindz      |
+ | $ *              |
+ '------------------'
+   [_][_][_][_][_]`,
+  opensource: ` +-- Pull request --+
+ | fork --> main    |
+ | +++  add feature |
+ | [*] merge        |
+ +------------------+`,
+  projects: ` +------------------+
+ | o o o            |
+ +------------------+
+ | [web] [lib] [*]  |
+ |  ===   ===   === |
+ +------------------+`,
+  connect: String.raw` .----------.
+ |  hello*  |
+ '---. .----'
+      V  .-----.
+         | ... |
+         '-----'`,
+}
+
+function displayCommand(view: View) {
+  return view === 'whoami' ? view : `cat ${view}.md`
+}
+
+const fileCommands = views.filter((view) => view !== 'whoami').map(displayCommand)
 
 export default function AboutTerminal({
   identity,
+  contactLinks,
+  projects,
   children,
 }: {
   identity: ReactNode
+  contactLinks: ReactNode
+  projects: ReactNode
   children: ReactNode
 }) {
   const input = useRef<HTMLInputElement>(null)
-  const [view, setView] = useState<View>('about')
+  const [view, setView] = useState<View>('whoami')
   const [command, setCommand] = useState('')
   const [message, setMessage] = useState('')
   const [history, setHistory] = useState<string[]>([])
   const [historyIndex, setHistoryIndex] = useState(-1)
-  const matches = views.filter((item) => item.startsWith(command.toLowerCase()))
+  const commands = command.toLowerCase().startsWith('ca') ? fileCommands : views
+  const matches = commands.filter((item) => item.startsWith(command.toLowerCase()))
   const suggestion = command && matches[0] !== command.toLowerCase() ? matches[0] : undefined
   const run = (raw: string) => {
     const value = raw.trim().toLowerCase()
     if (!value) return
-    if (views.includes(value as View)) {
-      setView(value as View)
-      setMessage(`Showing ${value}.`)
+    const nextView = views.find((item) => item === value || displayCommand(item) === value)
+    if (nextView) {
+      setView(nextView)
+      setMessage(`Showing ${nextView}.`)
     } else {
       setMessage(`Unknown command: ${raw.trim()}.`)
     }
@@ -41,26 +79,44 @@ export default function AboutTerminal({
 
   return (
     <section
-      className="overflow-hidden rounded-xl border border-[#44534a] bg-[#18201d] font-mono text-sm text-[#dce7df] shadow-[0_12px_30px_rgb(18_30_22/0.13)] max-sm:text-[0.8rem] [&_.terminal-section]:mt-0! [&_.terminal-section]:border-t-0! [&_.terminal-section]:pt-0! [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-3 [&_a:focus-visible]:outline-[#c0df99] [&[data-view='about']_:is(.terminal-interests,.terminal-opensource)]:hidden [&[data-view='interests']_:is(.terminal-profile,.terminal-opensource)]:hidden [&[data-view='opensource']_:is(.terminal-profile,.terminal-interests)]:hidden"
+      className="overflow-hidden rounded-[14px] border border-[#44534a] bg-[#18201d] font-mono text-sm text-[#dce7df] selection:bg-[#f3d56b] selection:text-[#18201d] max-sm:text-[0.8rem] [&_.terminal-section]:mt-0! [&_.terminal-section]:border-t-0! [&_.terminal-section]:pt-0! [&_.terminal-section_h2]:text-[#f3d56b] [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-3 [&_a:focus-visible]:outline-[#c0df99] [&:not([data-view='opensource'])_.terminal-opensource]:hidden [&:not([data-view='whoami'])_.terminal-profile]:hidden"
       data-view={view}
       aria-label="Interactive profile terminal"
     >
-      <div className="flex items-center justify-between gap-4 border-b border-[#3d4a42] bg-[#232d28] px-5 py-[0.9rem] text-xs text-[#b1beb6] max-sm:px-4 max-sm:py-[0.8rem] max-sm:text-[0.65rem] [.home-profile_&]:py-[0.6rem]">
-        <div className="flex gap-[0.45rem]" aria-hidden="true">
+      <div className="flex items-center justify-between gap-4 border-b border-[#3d4a42] bg-[#232d28] px-5 py-3 text-xs text-[#b1beb6] max-sm:gap-2 max-sm:px-4 max-sm:py-[0.8rem] max-sm:text-[0.65rem]">
+        <div className="flex gap-[0.45rem] max-sm:hidden" aria-hidden="true">
           <i className="block size-[9px] rounded-full bg-[#d58376]" />
           <i className="block size-[9px] rounded-full bg-[#d4bc73]" />
           <i className="block size-[9px] rounded-full bg-[#9abd88]" />
         </div>
         <span className="flex items-center gap-[0.6rem]">
-          <Terminal size={15} aria-hidden="true" /> michael@headwindz: ~
+          <Terminal size={15} aria-hidden="true" /> michael@headwindz
         </span>
-        <span className="flex items-center gap-[0.6rem] max-sm:hidden">profile.md</span>
+        <span className="whitespace-nowrap">{displayCommand(view)}</span>
       </div>
-      <div className="flex flex-wrap items-center gap-5 px-8 pt-8 pb-6 max-sm:gap-4 max-sm:px-4 max-sm:pt-6 max-sm:pb-4 [&_h1]:text-[1.3rem] [&_h1]:leading-[1.4] [&_h1]:font-semibold [&_h1]:text-[#e6eee8] max-sm:[&_h1]:text-[1.05rem] [&_p]:mt-[0.4rem] [&_p]:text-[0.8rem] [&_p]:text-[#b1beb6] max-sm:[&_p]:text-[0.7rem] [.home-profile_&]:py-4">
-        {identity}
+      <div className="flex items-center justify-between gap-6 bg-[radial-gradient(ellipse_at_top_right,#354337,transparent_65%)] px-8 py-6 max-sm:px-4">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3 [&_h1]:font-sans [&_h1]:text-[clamp(1.7rem,4vw,3.25rem)] [&_h1]:leading-none [&_h1]:font-semibold [&_h1]:tracking-[-0.04em] [&_h1]:text-[#e6eee8] [&_p]:mt-2 [&_p]:text-xs [&_p]:text-[#b1beb6]">
+          {identity}
+        </div>
+        <pre
+          aria-hidden="true"
+          key={view}
+          className="shrink-0 font-mono text-[clamp(0.58rem,1.5vw,0.85rem)] leading-none text-[#c0df99] select-none max-[479px]:hidden"
+        >
+          {illustrations[view].split('*').map((part, index) => (
+            <span key={index}>
+              {index > 0 && (
+                <span className="text-[#f3d56b] motion-safe:animate-[command-blink_1s_step-end_4]">
+                  {view === 'whoami' ? '_' : '*'}
+                </span>
+              )}
+              {part}
+            </span>
+          ))}
+        </pre>
       </div>
       <nav
-        className="flex flex-wrap gap-[0.4rem] border-b border-[#3d4a42] px-8 pb-5 max-sm:px-4 max-sm:pb-4 [.home-profile_&]:pb-4"
+        className="flex flex-wrap gap-[0.4rem] border-b border-[#3d4a42] px-8 pb-4 max-sm:px-4"
         aria-label="Profile sections"
       >
         {views.map((item) => (
@@ -68,14 +124,23 @@ export default function AboutTerminal({
             key={item}
             onClick={() => run(item)}
             aria-pressed={view === item}
-            className="min-h-10 cursor-pointer rounded-[5px] border border-[#485a4e] px-[0.8rem] py-[0.4rem] text-xs text-[#c2d0c7] hover:bg-[#29382e] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#c0df99] aria-pressed:border-[#b5d88d] aria-pressed:bg-[#b5d88d] aria-pressed:text-[#18201d]"
+            className="min-h-10 cursor-pointer rounded-[5px] border border-[#485a4e] px-[0.8rem] py-[0.4rem] text-xs text-[#c2d0c7] hover:bg-[#29382e] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#c0df99] aria-pressed:border-[#f3d56b] aria-pressed:bg-[#f3d56b] aria-pressed:text-[#18201d] motion-safe:transition-colors"
           >
             {item}
           </button>
         ))}
       </nav>
-      <div className="min-h-40 p-8 max-sm:px-4 max-sm:py-6 [.home-profile_&]:min-h-0 [.home-profile_&]:py-4">
-        <div className="max-w-[78ch]">{children}</div>
+      <div className="px-8 py-6 font-sans text-[0.95rem] max-sm:px-4">
+        <div className="terminal-section" hidden={view !== 'projects'}>
+          {projects}
+        </div>
+        <div className="max-w-[72ch]">
+          {children}
+          <div className="terminal-section" hidden={view !== 'connect'}>
+            <h2>Connect</h2>
+            {contactLinks}
+          </div>
+        </div>
       </div>
       <div className="border-t border-[#3d4a42] bg-[#1c2721] px-8 pt-4 pb-5 max-sm:p-4">
         <p
@@ -88,7 +153,7 @@ export default function AboutTerminal({
         </p>
         <form
           onSubmit={submit}
-          className="flex items-center gap-3 rounded-md border border-[#516557] bg-[#18201d] pr-1 pl-[0.65rem] focus-within:bg-[#202e25] max-sm:gap-[0.4rem]"
+          className="flex items-center gap-3 rounded-md border border-[#516557] bg-[#18201d] pr-1 pl-[0.65rem] focus-within:border-[#f3d56b] focus-within:bg-[#202e25] max-sm:gap-[0.4rem]"
         >
           <label htmlFor="profile-command" className="text-[1.15rem] text-[#c0df99]">
             <span aria-hidden="true">❯</span>
@@ -150,7 +215,7 @@ export default function AboutTerminal({
             aria-label="Run command"
             className="flex min-h-11 w-11 cursor-pointer items-center justify-center self-stretch rounded-r-[5px] text-[#c0df99] hover:bg-[#354b39] focus-visible:bg-[#354b39] focus-visible:outline-none"
           >
-            ↵
+            <CornerDownLeft size={16} aria-hidden="true" />
           </button>
         </form>
         <div
