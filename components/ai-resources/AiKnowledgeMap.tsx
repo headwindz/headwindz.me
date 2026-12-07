@@ -26,12 +26,17 @@ function MapContent({ selected }: { selected: AiTopic | null }) {
         : map.current?.querySelector<HTMLButtonElement>(`[data-topic="${requestedFocus.current}"]`)
     requestedFocus.current = null
     destination?.focus({ preventScroll: true })
-    destination?.scrollIntoView({ block: 'nearest' })
+    if (destination === drawerHeading.current) {
+      destination?.closest('aside')?.scrollTo({ top: 0 })
+    } else {
+      destination?.scrollIntoView({ block: 'nearest' })
+    }
   }, [selected])
 
   function openTopic(key: AiTopic) {
     if (selected === key) {
-      drawerHeading.current?.focus()
+      drawerHeading.current?.focus({ preventScroll: true })
+      drawerHeading.current?.closest('aside')?.scrollTo({ top: 0 })
       return
     }
     requestedFocus.current = 'drawer'
@@ -127,14 +132,14 @@ function MapContent({ selected }: { selected: AiTopic | null }) {
         </nav>
       </section>
       <aside
-        className="focus shadow-2xl max-[759px]:fixed max-[759px]:inset-x-0 max-[759px]:bottom-0 max-[759px]:z-50 max-[759px]:max-h-[60dvh] max-[759px]:overflow-y-auto max-[759px]:overscroll-contain [.ai-resources_&]:min-w-0 [.ai-resources_&]:[animation:ai-drawer-up_210ms_cubic-bezier(0.2,_0.7,_0.3,_1)] [.ai-resources_&]:bg-[var(--journal-card)] [.ai-resources_&]:p-[clamp(1rem,3%,1.55rem)] [.ai-resources_&]:[border-top:1px_solid_var(--journal-rule)] min-[760px]:[.ai-resources_&]:fixed min-[760px]:[.ai-resources_&]:inset-y-0 min-[760px]:[.ai-resources_&]:right-0 min-[760px]:[.ai-resources_&]:z-50 min-[760px]:[.ai-resources_&]:w-[min(28rem,45vw)] min-[760px]:[.ai-resources_&]:overflow-y-auto min-[760px]:[.ai-resources_&]:overscroll-contain motion-reduce:[.ai-resources_.map-layout[data-drawer-open]_&]:animate-none min-[760px]:[.ai-resources_.map-layout[data-drawer-open]_&]:border-t-0 min-[760px]:[.ai-resources_.map-layout[data-drawer-open]_&]:[animation-name:ai-drawer-side] min-[760px]:[.ai-resources_.map-layout[data-drawer-open]_&]:[border-left:1px_solid_var(--journal-rule)]"
+        className="focus shadow-2xl max-[759px]:fixed max-[759px]:inset-x-4 max-[759px]:bottom-[max(0.75rem,env(safe-area-inset-bottom))] max-[759px]:z-50 max-[759px]:max-h-[min(60dvh,32rem)] max-[759px]:scroll-pt-16 max-[759px]:overflow-y-auto max-[759px]:overscroll-contain max-[759px]:rounded-2xl max-[759px]:border max-[759px]:border-[var(--journal-rule)] [.ai-resources_&]:min-w-0 [.ai-resources_&]:[animation:ai-drawer-up_210ms_cubic-bezier(0.2,_0.7,_0.3,_1)] [.ai-resources_&]:bg-[var(--journal-card)] min-[760px]:[.ai-resources_&]:fixed min-[760px]:[.ai-resources_&]:inset-y-0 min-[760px]:[.ai-resources_&]:right-0 min-[760px]:[.ai-resources_&]:z-50 min-[760px]:[.ai-resources_&]:w-[min(28rem,45vw)] min-[760px]:[.ai-resources_&]:overflow-y-auto min-[760px]:[.ai-resources_&]:overscroll-contain min-[760px]:[.ai-resources_&]:p-[clamp(1rem,3%,1.55rem)] motion-reduce:[.ai-resources_.map-layout[data-drawer-open]_&]:animate-none min-[760px]:[.ai-resources_.map-layout[data-drawer-open]_&]:[animation-name:ai-drawer-side] min-[760px]:[.ai-resources_.map-layout[data-drawer-open]_&]:[border-left:1px_solid_var(--journal-rule)]"
         id="ai-topic-drawer"
         aria-labelledby={selected ? 'ai-drawer-title' : undefined}
         hidden={!selected}
       >
         {selected && topic && (
           <>
-            <div className="[.ai-resources_&]:flex [.ai-resources_&]:items-start [.ai-resources_&]:justify-between [.ai-resources_&]:gap-[0.65rem] [.ai-resources_&_h2]:min-w-0 [.ai-resources_&_h2]:text-[clamp(1.6rem,_3.2vw,_2.35rem)] [.ai-resources_&_h2]:font-semibold [.ai-resources_&_h2]:tracking-tight [.ai-resources_&_h2]:[text-wrap:initial] [.ai-resources_&_h2]:[overflow-wrap:anywhere]">
+            <div className="max-[759px]:sticky max-[759px]:top-0 max-[759px]:z-10 max-[759px]:items-center max-[759px]:bg-[var(--journal-card)] max-[759px]:py-2 max-[759px]:pr-2 max-[759px]:pl-4 min-[760px]:items-start [.ai-resources_&]:flex [.ai-resources_&]:justify-between [.ai-resources_&]:gap-[0.65rem] [.ai-resources_&_h2]:min-w-0 [.ai-resources_&_h2]:text-xl [.ai-resources_&_h2]:font-semibold [.ai-resources_&_h2]:tracking-tight [.ai-resources_&_h2]:[text-wrap:initial] [.ai-resources_&_h2]:[overflow-wrap:anywhere] min-[760px]:[.ai-resources_&_h2]:text-[clamp(1.6rem,_3.2vw,_2.35rem)]">
               <h2 id="ai-drawer-title" ref={drawerHeading} tabIndex={-1}>
                 {aiCategories[selected]}
               </h2>
@@ -147,13 +152,13 @@ function MapContent({ selected }: { selected: AiTopic | null }) {
                 <X size={19} aria-hidden="true" />
               </button>
             </div>
-            <p className="lead [.ai-resources_&]:mt-[0.6rem] [.ai-resources_&]:max-w-[52ch] [.ai-resources_&]:text-[var(--journal-muted)]">
+            <p className="lead max-[759px]:px-4 max-[759px]:text-sm max-[759px]:leading-relaxed [.ai-resources_&]:mt-[0.6rem] [.ai-resources_&]:max-w-[52ch] [.ai-resources_&]:text-[var(--journal-muted)] max-[759px]:[.ai-resources_&]:mt-0">
               {topic.description}
             </p>
-            <div className="mt-5 grid gap-4">
+            <div className="mt-5 grid gap-5 max-[759px]:mt-4 max-[759px]:px-4 max-[759px]:pb-4">
               <section
                 aria-labelledby="ai-drawer-resources"
-                className="rounded-xl bg-[var(--journal-paper)] p-3"
+                className="min-[760px]:rounded-xl min-[760px]:bg-[var(--journal-paper)] min-[760px]:p-3"
               >
                 <h3 id="ai-drawer-resources" className="mb-2 text-sm font-semibold">
                   {t.curated}
@@ -173,7 +178,7 @@ function MapContent({ selected }: { selected: AiTopic | null }) {
                         </p>
                         <Link
                           href={resource.href}
-                          className="font-semibold [overflow-wrap:anywhere] hover:underline"
+                          className="font-semibold [overflow-wrap:anywhere] hover:underline max-[759px]:block max-[759px]:text-sm"
                         >
                           {resource.title}
                         </Link>

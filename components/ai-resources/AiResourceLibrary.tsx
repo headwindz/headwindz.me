@@ -15,7 +15,7 @@ const populatedCategories = categories.filter((category) =>
 )
 
 function Library({ selected, tag = '' }: { selected: AiCategory | ''; tag?: AiTopic | '' }) {
-  const topicSelect = useRef<HTMLSelectElement>(null)
+  const resultsStatus = useRef<HTMLParagraphElement>(null)
   const matches = aiResources.filter((resource) =>
     tag ? resource.tags.includes(tag) : !selected || resource.category === selected
   )
@@ -23,14 +23,18 @@ function Library({ selected, tag = '' }: { selected: AiCategory | ''; tag?: AiTo
   const count = matches.length
   const countLabel = `${count} ${count === 1 ? 'resource' : 'resources'}`
 
+  function filterByTag(nextTag: AiTopic | null) {
+    updateAiSearch({ category: null, tag: nextTag }, true)
+    resultsStatus.current?.focus()
+  }
+
   return (
     <section className="px-4 py-5 sm:px-8 sm:py-7" aria-label="Resource catalog">
       <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
         <label className="relative grid w-full max-w-72 gap-1 text-xs font-semibold text-[var(--journal-muted)]">
           Topics
           <select
-            ref={topicSelect}
-            className="min-h-11 w-full cursor-pointer appearance-none truncate rounded-lg border border-[var(--journal-rule)] bg-[var(--journal-card)] bg-none py-2 pr-9 pl-3 text-sm font-medium text-[var(--journal-ink)] focus:ring-0"
+            className="min-h-11 w-full cursor-pointer appearance-none truncate rounded-lg border border-[var(--journal-rule)] bg-[var(--journal-card)] bg-none py-2 pr-9 pl-3 text-base font-medium text-[var(--journal-ink)] focus:ring-0"
             value={selected}
             onChange={(event) => updateAiSearch({ category: event.target.value, tag: null }, true)}
           >
@@ -55,17 +59,19 @@ function Library({ selected, tag = '' }: { selected: AiCategory | ''; tag?: AiTo
             type="button"
             aria-label={`Remove tag ${aiCategories[tag]}`}
             className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-[var(--journal-rule)] bg-[var(--notebook-note)] px-3 text-left text-sm text-[var(--journal-ink)] hover:border-[var(--journal-accent)]"
-            onClick={() => {
-              updateAiSearch({ category: null, tag: null }, true)
-              topicSelect.current?.focus()
-            }}
+            onClick={() => filterByTag(null)}
           >
             Tag: {aiCategories[tag]}
             <X size={15} className="shrink-0" aria-hidden="true" />
           </button>
         )}
       </div>
-      <p className="flex min-h-12 items-center text-sm text-[var(--journal-muted)]" role="status">
+      <p
+        ref={resultsStatus}
+        tabIndex={-1}
+        className="flex min-h-12 items-center text-sm text-[var(--journal-muted)]"
+        role="status"
+      >
         {countLabel}
       </p>
       {count === 0 && (
@@ -128,13 +134,7 @@ function Library({ selected, tag = '' }: { selected: AiCategory | ''; tag?: AiTo
                               aria-label={`Filter by tag ${aiCategories[key]}`}
                               aria-pressed={tag === key}
                               className="pointer-events-auto min-h-8 rounded-md border border-[var(--journal-rule)] px-2 text-left text-[var(--journal-muted)] hover:border-[var(--journal-muted)] hover:text-[var(--journal-accent)] aria-pressed:bg-[var(--notebook-note)] [@media(pointer:coarse)]:min-h-11"
-                              onClick={() => {
-                                updateAiSearch(
-                                  { category: null, tag: tag === key ? null : key },
-                                  true
-                                )
-                                topicSelect.current?.focus()
-                              }}
+                              onClick={() => filterByTag(tag === key ? null : key)}
                             >
                               {aiCategories[key]}
                             </button>
