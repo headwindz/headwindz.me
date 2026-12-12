@@ -41,11 +41,13 @@ export default function PostLayout({ content, next, prev, children }: LayoutProp
                 <time dateTime={updatedAt}>{formatDate(updatedAt, siteMetadata.locale)}</time>
               </span>
             )}
-            <div className="flex flex-wrap gap-y-1">
-              {tags?.map((tag) => (
-                <Tag key={tag} text={tag} />
-              ))}
-            </div>
+            {tags?.length > 0 && (
+              <div className="flex flex-wrap gap-y-1">
+                {tags?.map((tag) => (
+                  <Tag key={tag} text={tag} />
+                ))}
+              </div>
+            )}
           </div>
         </header>
         <div className="article-reading-layout">

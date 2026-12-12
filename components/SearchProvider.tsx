@@ -11,6 +11,7 @@ type SearchPost = {
   title: string
   date: string
   summary?: string
+  archived?: boolean
   tags?: string[]
 }
 
@@ -23,7 +24,7 @@ export default function SearchProvider({ children }: { children: React.ReactNode
         name: post.title,
         keywords: [post.summary || '', ...(post.tags || [])].join(' '),
         section: 'Content',
-        subtitle: formatDate(post.date, 'en-US'),
+        subtitle: formatDate(post.date, 'en-US') + (post.archived ? ' · Archived' : ''),
         perform: () => router.push(`/${post.path}`),
       })),
     [router]
