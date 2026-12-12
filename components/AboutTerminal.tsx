@@ -15,7 +15,7 @@ const illustrations: Record<View, string> = {
    [_][_][_][_][_]`,
   opensource: ` +-- Pull request --+
  | fork --> main    |
- | +++  add feature |
+ | +++ add feature  |
  | [*] merge        |
  +------------------+`,
   projects: ` +------------------+

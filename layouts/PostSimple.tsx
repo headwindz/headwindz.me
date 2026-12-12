@@ -18,7 +18,7 @@ interface LayoutProps {
 }
 
 export default function PostLayout({ content, next, prev, children }: LayoutProps) {
-  const { path, slug, date, title, tags, readingTime, toc } = content
+  const { path, slug, date, updatedAt, title, tags, readingTime, toc } = content
   const basePath = path.split('/')[0]
   return (
     <>
@@ -35,6 +35,12 @@ export default function PostLayout({ content, next, prev, children }: LayoutProp
           <div className="article-provenance">
             <Link href={'/about'}>{siteMetadata.author}</Link>
             <span>{readingTime?.text}</span>
+            {updatedAt && (
+              <span>
+                Updated{' '}
+                <time dateTime={updatedAt}>{formatDate(updatedAt, siteMetadata.locale)}</time>
+              </span>
+            )}
             <div className="flex flex-wrap gap-y-1">
               {tags?.map((tag) => (
                 <Tag key={tag} text={tag} />

@@ -1,0 +1,115 @@
+{
+  "environment": {
+    "node": "v26.14.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "channel": "msedge",
+    "browser": "159.0.4402.55"
+  },
+  "summary": {
+    "static": {
+      "initialKiB": 74.9248046875,
+      "previewKiB": 0,
+      "totalKiB": 74.9248046875,
+      "scriptMs": 1.1199999999999999,
+      "previewMs": 1.4000000953674316
+    },
+    "dynamic": {
+      "initialKiB": 1.39453125,
+      "previewKiB": 75.07421875,
+      "totalKiB": 76.46875,
+      "scriptMs": 0.41,
+      "previewMs": 8.200000047683716
+    }
+  },
+  "runs": {
+    "static": [
+      {
+        "initialBytes": 76723,
+        "previewBytes": 0,
+        "scriptMs": 10.551,
+        "previewMs": 6.099999904632568
+      },
+      {
+        "initialBytes": 76723,
+        "previewBytes": 0,
+        "scriptMs": 1.1199999999999999,
+        "previewMs": 1.4000000953674316
+      },
+      {
+        "initialBytes": 76723,
+        "previewBytes": 0,
+        "scriptMs": 3.0820000000000003,
+        "previewMs": 1.9000000953674316
+      },
+      {
+        "initialBytes": 76723,
+        "previewBytes": 0,
+        "scriptMs": 1.0959999999999999,
+        "previewMs": 1.4000000953674316
+      },
+      {
+        "initialBytes": 76723,
+        "previewBytes": 0,
+        "scriptMs": 1.062,
+        "previewMs": 1.3999998569488525
+      },
+      {
+        "initialBytes": 76723,
+        "previewBytes": 0,
+        "scriptMs": 1.186,
+        "previewMs": 1.5
+      },
+      {
+        "initialBytes": 76723,
+        "previewBytes": 0,
+        "scriptMs": 1.05,
+        "previewMs": 1.2000000476837158
+      }
+    ],
+    "dynamic": [
+      {
+        "initialBytes": 1428,
+        "previewBytes": 76876,
+        "scriptMs": 0.937,
+        "previewMs": 10.700000047683716
+      },
+      {
+        "initialBytes": 1428,
+        "previewBytes": 76876,
+        "scriptMs": 2.315,
+        "previewMs": 8.099999904632568
+      },
+      {
+        "initialBytes": 1428,
+        "previewBytes": 76876,
+        "scriptMs": 0.381,
+        "previewMs": 9
+      },
+      {
+        "initialBytes": 1428,
+        "previewBytes": 76876,
+        "scriptMs": 0.367,
+        "previewMs": 8.300000190734863
+      },
+      {
+        "initialBytes": 1428,
+        "previewBytes": 76876,
+        "scriptMs": 0.435,
+        "previewMs": 8.200000047683716
+      },
+      {
+        "initialBytes": 1428,
+        "previewBytes": 76876,
+        "scriptMs": 0.41,
+        "previewMs": 8
+      },
+      {
+        "initialBytes": 1428,
+        "previewBytes": 76876,
+        "scriptMs": 0.377,
+        "previewMs": 8
+      }
+    ]
+  }
+}

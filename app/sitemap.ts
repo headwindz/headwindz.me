@@ -7,7 +7,7 @@ export const dynamic = 'force-static'
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const { siteUrl } = siteMetadata
-  const pages = ['/', '/blog', '/projects', '/tags', aiLibraryPath, aiMapPath]
+  const pages = ['/', '/blog', '/blog/archive', '/projects', '/tags', aiLibraryPath, aiMapPath]
 
   return [
     ...pages.map((path) => ({ url: `${siteUrl}${path}` })),
@@ -15,7 +15,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       .filter((post) => !post.draft)
       .map((post) => ({
         url: `${siteUrl}/${post.path}`,
-        lastModified: post.lastmod || post.date,
+        lastModified: post.updatedAt || post.lastmod || post.date,
       })),
   ]
 }

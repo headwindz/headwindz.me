@@ -2,225 +2,125 @@
 title: Complete guide to web authentication methods
 tags: [authentication, web, cookie, session, token, jwt, sso, oauth]
 date: 2026-02-19
-summary: A comprehensive guide to modern web authentication methods including Cookie + Session, Token (JWT), Single Sign-On (SSO), OAuth, and QR Code login with implementation details and security best practices.
+updatedAt: 2026-12-12
+summary: 'Follow a browser login from passwords or passkeys through session cookies, JWT revocation, OpenID Connect, SSO, and QR approval.'
 ---
 
-A login flow needs to answer several different questions: how the user proves identity, what credential represents the login afterward, where that credential is stored, and how it is revoked. Cookies, JWTs, OAuth, SSO, and QR codes describe different parts of that flow. They are not five mutually exclusive authentication protocols.
+# Authentication fundamentals
+
+Signing in to a payroll application proves who you are. Opening a payslip raises a second question. Are you allowed to read **this employee’s** payslip? Authentication establishes the user’s identity. Authorization checks the action and resource on every request, even when the login is valid.
+
+A passkey can authenticate you to an identity provider. OpenID Connect can carry that identity to the payroll app. The app can then issue a cookie containing a random session ID. All three mechanisms participate in one login.
 
 This guide explains those boundaries, then follows a server-managed browser login, a token lifecycle, federated sign-in, and cross-device confirmation. Code examples isolate the mechanism being discussed. Application-specific database and identity-provider helpers must implement the contracts stated beside them.
 
-## Cookie + session authentication
+# Passwords, MFA, and passkeys
 
-### Understanding HTTP statelessness
+## Passwords and recovery
+
+At registration, use a maintained password-hashing library with Argon2id and a unique random salt per password. Store the encoded hash, including the algorithm and cost parameters. At login, use the library’s verification function and upgrade the hash after a successful login when your cost policy changes. Benchmark the cost on your servers so concurrent sign-ins remain manageable. [OWASP password storage guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+
+Rate-limit attempts and give the same public response for an unknown account and an incorrect password. For recovery, send a short-lived, single-use reset link through a verified channel. Store a hash of the reset token, consume it atomically, notify the owner and revoke affected sessions. A recovery flow can otherwise bypass the protection users expect from sign-in. [OWASP recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)
+
+## Multi-factor authentication
+
+A password and a second PIN both test knowledge. A time-based one-time password (TOTP) from an authenticator app adds possession of a shared secret. The server checks the code against a narrow time window and rejects reuse after acceptance. A person can still enter a TOTP code on the wrong site. Security keys and passkeys bind the proof to the relying party.
+
+Provide single-use recovery codes, store their hashes and require fresh authentication before replacing a factor. For a sensitive action such as changing the bank account used for payroll, require a recent, sufficiently strong sign-in. Bind that step-up decision to the user, session and intended change. [OWASP MFA guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html)
+
+## Passkeys and WebAuthn
+
+1. **Register.** After verifying the account owner, the server creates a fresh challenge and sends registration options. The browser calls `navigator.credentials.create()`. An authenticator creates a key pair scoped to the relying party. The server verifies the response and stores the credential ID and public key with the account.
+2. **Sign in.** The server issues a new challenge. The browser calls `navigator.credentials.get()`. The authenticator signs data that binds the challenge and browser origin to the relying party. A fingerprint or device PIN can unlock the credential locally.
+3. **Verify.** A WebAuthn library checks the challenge, expected origin, relying party ID hash, signature, account binding and required user presence or verification flags. Consume the challenge once and establish a new application session.
+
+The server receives a signed assertion. The biometric stays on the device. Some passkeys sync across devices, so possession of a passkey alone does not establish which physical device signed in. [WebAuthn specification](https://www.w3.org/TR/webauthn-3/)
+
+# Cookies and server-side sessions
+
+## Understanding HTTP statelessness
 
 HTTP is stateless: the protocol does not automatically make a later request part of a previous application login. That is independent of transport connections, which can remain open or multiplex requests. An application uses a credential on subsequent requests to associate them with an authenticated session. [HTTP semantics](https://www.rfc-editor.org/rfc/rfc9110.html).
 
-To solve this problem, [Lou Montulli](https://en.wikipedia.org/wiki/Lou_Montulli) introduced `cookies` in 1994.
+## How cookies work
 
-### How cookies work
-
-A `cookie` is a piece of data sent from the server and stored on the client-side. The browser automatically includes these cookies in subsequent requests to the **same domain**, allowing the server to recognize returning users.
+The browser stores cookies from `Set-Cookie` responses and sends eligible cookies with later requests. Omitting `Domain` creates a host-only cookie. Setting `Domain=example.com` can also cover its subdomains. `Path` filters requests by URL path and provides no isolation between scripts on the same origin. [Cookie scope](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie)
 
 A cookie is a browser storage and transport mechanism, not an identity check. It can carry an opaque session ID or a signed token. In the server-side session design below, the server verifies credentials and associates a random session ID with the authenticated user.
 
 A `session` is server-side storage (in memory, files, or databases) that holds user state information, identified by a unique session id.
 
-### Implementation flow
+## How the browser uses a session
 
-```
-┌─────────┐                                  ┌──────────────┐                    ┌─────────────┐
-│ Browser │                                  │  Web Server  │                    │   Session   │
-└────┬────┘                                  └──────┬───────┘                    └──────┬──────┘
-     │                                              │                                   │
-     │  1. POST /login (username, password)         │                                   │
-     │─────────────────────────────────────────────>│                                   │
-     │                                              │                                   │
-     │                                              │  2. Validate credentials          │
-     │                                              │  (check against database)         │
-     │                                              │                                   │
-     │                                              │  3. Create session                │
-     │                                              │  sessionId = generateId()         │
-     │                                              │──────────────────────────────────>│
-     │                                              │                                   │
-     │                                              │  4. Store session data            │
-     │                                              │  { userId, loginTime, ... }       │
-     │                                              │<──────────────────────────────────│
-     │                                              │                                   │
-     │  5. Set-Cookie: sessionId=abc123;            │                                   │
-     │     HttpOnly; Secure; SameSite=Strict        │                                   │
-     │<─────────────────────────────────────────────│                                   │
-     │                                              │                                   │
-     │  6. GET /dashboard                           │                                   │
-     │     Cookie: sessionId=abc123                 │                                   │
-     │─────────────────────────────────────────────>│                                   │
-     │                                              │                                   │
-     │                                              │  7. Retrieve session              │
-     │                                              │  GET session by sessionId         │
-     │                                              │──────────────────────────────────>│
-     │                                              │                                   │
-     │                                              │  8. Return session data           │
-     │                                              │  { userId: 123, valid: true }     │
-     │                                              │<──────────────────────────────────│
-     │                                              │                                   │
-     │  9. Return protected resource                │                                   │
-     │     (dashboard HTML)                         │                                   │
-     │<─────────────────────────────────────────────│                                   │
-     │                                              │                                   │
-     │  10. GET /api/profile                        │                                   │
-     │      Cookie: sessionId=abc123                │                                   │
-     │─────────────────────────────────────────────>│                                   │
-     │                                              │  Session automatically validated  │
-     │  11. Return user profile                     │  (repeat steps 7-8)               │
-     │<─────────────────────────────────────────────│                                   │
-```
+<SketchDiagram
+  src="/static/images/authentication/session.svg"
+  alt="The app sets a session cookie after login and looks up that session before authorizing a later request."
+  width={488}
+  height={648}
+/>
 
-**Initial login:**
+## Session lifetime and scaling
 
-1. User visits `example.com/page` and enters credentials
-2. Server validates credentials and creates a unique session id
-3. Session id is stored server-side (in memory, Redis, database, etc.)
-4. Server responds with `Set-Cookie` header containing the session id
-5. Browser stores the cookie automatically
+Generate a fresh, unpredictable session ID after login and privilege changes. Invalidate the old ID. Enforce both an idle timeout and an absolute lifetime on the server. Expiring the cookie only changes what the browser sends. On logout, invalidate the server record and expire the matching cookie. To sign out every device, revoke all sessions belonging to the account. [OWASP session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
 
-**Subsequent requests:**
+A shared store lets any application instance handle the next request. Sticky routing sends a browser back to the same instance, leaving the session vulnerable to the loss of that instance.
 
-1. User navigates to `example.com/another-page`
-2. Browser automatically includes the session id cookie in the request
-3. Server retrieves the session data using the session id
-4. If valid, server grants access to the requested resource
+## Same-site and same-origin
 
-### Limitations
+`https://app.example.com` and `https://api.example.com` are same-site because they share a scheme and registrable domain. They are cross-origin because their hosts differ. Origins also distinguish ports.
 
-While `Cookie + Session` authentication is battle-tested, it has several drawbacks:
+For a cross-origin API call using cookies, the browser client needs `credentials: 'include'`. The API must explicitly allow the requesting origin and credentials for the browser to expose the response. Cookie scope and browser privacy rules still apply. CORS controls response access, so use separate CSRF protection for actions that change state. [Credentialed CORS requests](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS#requests_with_credentials)
 
-**Scalability issues:**
+## Cookie security
 
-- Active sessions need server-side storage, which can be an external datastore rather than application-process memory
-- In a clustered environment, sessions must be synchronized across servers (using Redis or sticky sessions)
-- Horizontal scaling needs a deliberate shared-session or routing strategy; it is not inherently impossible
+- **HttpOnly** prevents scripts from reading the cookie through `document.cookie`. Injected scripts can still send requests as the user.
+- **Secure** restricts transmission to secure connections. Use HTTPS throughout the session.
+- **SameSite** limits cross-site cookie delivery. Choose a policy compatible with the sign-in flow. A top-level GET callback from an identity provider often needs `Lax` for its temporary state cookie. Protect state-changing requests with the framework’s CSRF checks and validate the request origin. [OWASP CSRF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
 
-**Security concerns:**
-
-- Vulnerable to CSRF (Cross-Site Request Forgery) attacks
-- Requires careful domain and path configuration
-
-**Cross-domain challenges:**
-
-- Cookies don't work across different domains
-- Requires workarounds for microservices architectures
-
-### Security best practices
-
-When implementing `Cookie + Session` authentication, always:
-
-- **Set `HttpOnly` flag** - Prevents JavaScript access, mitigating XSS attacks
-- **Set `Secure` flag** - Ensures cookies only sent over HTTPS
-- **Set `SameSite` attribute** - Prevents CSRF attacks (`SameSite=Strict` or `SameSite=Lax`), alongside appropriate CSRF protections for state-changing requests
-
-E.g.
+For example, a first-party session cookie could look like this.
 
 ```bash
-Set-Cookie: sessionId=abc123; HttpOnly; Secure; SameSite=Strict; Max-Age=3600; Path=/
+Set-Cookie: __Host-sessionId=RANDOM_SESSION_ID; HttpOnly; Secure; SameSite=Strict; Max-Age=3600; Path=/
 ```
 
-## Token-based authentication (JWT)
+## Where browser credentials live
+
+| Location          | What survives                | Main tradeoff                                                                 |
+| ----------------- | ---------------------------- | ----------------------------------------------------------------------------- |
+| JavaScript memory | Usually the current page     | A reload loses the token. Active scripts can use it.                          |
+| Local storage     | Reloads and browser restarts | Any script running in the origin can read a stored bearer token.              |
+| HttpOnly cookie   | Until expiry or removal      | Scripts cannot read it directly. Automatic delivery requires CSRF protection. |
+
+A **backend for frontend (BFF)** can keep OAuth tokens on the server. The browser sends its session cookie to the BFF, which checks the session and permission, calls a predefined upstream API with the appropriate access token and returns only the needed fields. This adds a server hop and session storage. It also gives the app one place to rotate credentials and end sessions.
+
+# Access tokens, JWTs, and refresh tokens
 
 A signed access token is another way to represent authenticated access. It can also be carried in a cookie, so distinguish credential format from browser transport.
 
-### What is a token?
+## What is a token?
 
 A **token** is a credential. It may be an opaque random value that the server looks up, or a structured value such as a signed JWT. A signed JWT can carry claims that a resource server verifies without loading a session record. Storage, revocation, and authorization policies can still require server-side state.
 
-### Implementation flow
+## How the API validates access
 
-```
-┌─────────┐                                  ┌──────────────┐
-│ Client  │                                  │  API Server  │
-└────┬────┘                                  └──────┬───────┘
-     │                                              │
-     │  1. POST /api/login                          │
-     │     { username, password }                   │
-     │─────────────────────────────────────────────>│
-     │                                              │
-     │                                              │  2. Validate credentials
-     │                                              │     (check database)
-     │                                              │
-     │                                              │  3. Generate token
-     │                                              │     - Create payload
-     │                                              │     - Sign with secret
-     │                                              │
-     │  4. Return token                             │
-     │     { token: "eyJhbGc...", expiresIn }       │
-     │<─────────────────────────────────────────────│
-     │                                              │
-     │  5. Store token locally                      │
-     │     (e.g. localStorage/memory)               │
-     │                                              │
-     │  6. GET /api/profile                         │
-     │     Authorization: Bearer eyJhbGc...         │
-     │─────────────────────────────────────────────>│
-     │                                              │
-     │                                              │  7. Extract token from header
-     │                                              │
-     │                                              │  8. Verify token signature
-     │                                              │     (using secret key)
-     │                                              │
-     │                                              │  9. Check token expiration
-     │                                              │     (exp claim)
-     │                                              │
-     │                                              │  10. Decode payload
-     │                                              │      (extract user info)
-     │                                              │
-     │  11. Return user data                        │
-     │      { id, name, email, ... }                │
-     │<─────────────────────────────────────────────│
-     │                                              │
-     │  12. GET /api/posts                          │
-     │      Authorization: Bearer eyJhbGc...        │
-     │─────────────────────────────────────────────>│
-     │                                              │
-     │                                              │  Token validation
-     │                                              │  (repeat steps 7-10)
-     │                                              │
-     │  13. Return posts                            │
-     │<─────────────────────────────────────────────│
-```
+<SketchDiagram
+  src="/static/images/authentication/access-token.svg"
+  alt="The issuer signs an access token. The client presents it to the API, which verifies the token and checks permission."
+  width={488}
+  height={411}
+/>
 
-**Initial login:**
+An opaque token usually needs a lookup or introspection. A signed JWT can support local verification when the API has the issuer’s verification key. Immediate revocation still requires a way to learn that the credential is no longer valid. A browser sending an Authorization header to another origin also needs that API’s CORS policy to permit it.
 
-1. User authenticates (through username/password, MFA, etc.)
-2. Server generates a token and returns it to the client
-3. Client stores the token according to its threat model. Browser memory, persistent storage, and HttpOnly cookies have different XSS, CSRF, and lifetime tradeoffs
+## JWT structure
 
-**Subsequent requests:**
-
-1. Client includes the token in the request header (typically `Authorization: Bearer <token>`)
-2. Server validates the token signature and expiration
-3. If valid, server processes the request
-
-### Advantages and disadvantages
-
-**Advantages:**
-
-- **Stateless** - No server-side session storage required
-- **Scalable** - Works seamlessly in distributed/clustered environments
-- **Cross-domain** - Can be sent in headers, bypassing cookie domain restrictions
-
-**Disadvantages:**
-
-- **Cannot be revoked easily** - Once issued, tokens remain valid until expiration
-- **Larger payload** - Tokens are larger than session id, consuming more bandwidth
-- **Storage concerns** - Vulnerable to XSS if stored in localStorage
-
-### Understanding JWT (JSON web token)
-
-The most popular token format is **JWT**, which consists of three parts separated by dots (`.`):
+A signed JWT in compact JWS form has three base64url-encoded segments. Compact JWE uses five segments for encrypted content. This example covers a signed token. [JWT specification](https://www.rfc-editor.org/rfc/rfc7519)
 
 ```bash
 header.payload.signature
 ```
 
-#### 1. Header
+### 1. Header
 
 Specifies the algorithm and token type:
 
@@ -231,7 +131,7 @@ const header = {
 }
 ```
 
-#### 2. Payload
+### 2. Payload
 
 Contains claims (user data and metadata):
 
@@ -254,7 +154,7 @@ const payload = {
 - `iat` (issued at) - Token creation time
 - `nbf` (not before) - Token not valid before this time
 
-#### 3. Signature
+### 3. Signature
 
 Ensures token integrity and authenticity:
 
@@ -272,48 +172,58 @@ const base64Signature = base64UrlEncode(signature)
 const token = `${base64Header}.${base64Payload}.${base64Signature}`
 ```
 
-**Example jwt:**
+The header and payload of this signed token are readable by anyone holding it. Avoid confidential claims. Decoding a token tells you what it says. Verification establishes whether your service should trust it.
 
-```
-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c
-```
-
-Since JWTs are base64 encoded, you can easily decode them to inspect the header and payload:
-
-[JWT decoder](https://toolhub.run/tools/jwt-decoder)
-
-Note: JWTs are **not encrypted** by default. They are only encoded and signed. Therefore, avoid putting sensitive information in the payload. Backends should always verify the signature and validate claims before trusting the data in the token.
-
-### Token verification process
+## Token verification process
 
 Use a maintained JWT implementation instead of comparing a hand-written HMAC and decoding claims yourself. For example, with `jsonwebtoken` in a Node.js service:
 
 ```js
+import { randomUUID } from 'node:crypto'
 import jwt from 'jsonwebtoken'
 
-function verifyToken(token, secretKey, issuer, audience) {
-  const payload = jwt.verify(token, secretKey, {
-    algorithms: ['HS256'],
+const issuer = 'https://accounts.example.com'
+const audience = 'payroll-api'
+
+function issueAccessToken(user, session, secretKey) {
+  return jwt.sign({ kind: 'access', sid: session.id, version: user.tokenVersion }, secretKey, {
+    algorithm: 'HS256',
     issuer,
     audience,
+    subject: user.id,
+    jwtid: randomUUID(),
+    expiresIn: '15m',
   })
-  if (typeof payload === 'string' || typeof payload.exp !== 'number') {
-    throw new Error('An exp claim is required')
+}
+
+function verifyAccessToken(token, secretKey) {
+  const claims = jwt.verify(token, secretKey, { algorithms: ['HS256'], issuer, audience })
+  if (
+    typeof claims === 'string' ||
+    claims.kind !== 'access' ||
+    typeof claims.exp !== 'number' ||
+    !Number.isSafeInteger(claims.version) ||
+    ![claims.sub, claims.jti, claims.sid].every(
+      (value) => typeof value === 'string' && value.length > 0
+    )
+  ) {
+    throw new Error('Invalid access token claims')
   }
-  return payload
+  return claims
 }
 ```
 
-The allowed algorithm and key must be chosen by the server, not accepted from an untrusted token header. Require the claims your application depends on, including expiry, and match issuer and audience to the token contract. Do not treat decoding as verification. The later abbreviated revocation snippets focus on datastore checks; apply the same verification contract when integrating them. [JWT best current practices](https://www.rfc-editor.org/rfc/rfc8725.html).
+The example assumes string IDs and a numeric account version. The service pins its algorithm, issuer and audience and requires an expiration. Use at least 256 bits of randomly generated key material for HS256. Every verifier holding that shared key can also sign tokens. Consider an asymmetric algorithm when only the issuer should have signing authority. [JWA key requirements](https://www.rfc-editor.org/rfc/rfc7518#section-3.2) and [JWT best practices](https://www.rfc-editor.org/rfc/rfc8725.html)
 
-### Refresh tokens and token rotation
+## Refresh tokens and token rotation
 
 Short-lived access tokens limit how long a stolen access credential can be used. A refresh token allows the client to obtain a replacement without asking for the password again. Lifetimes depend on the application; 15-minute access tokens and a seven-day refresh session are example choices, not universal security requirements.
 
 The client must possess the refresh credential. The server stores a verification/revocation record, preferably using a hash of an opaque random token instead of retaining the raw bearer secret. For a same-site browser application, a server can set that credential in an `HttpOnly; Secure; SameSite=Lax` cookie and return an access token for memory storage. The browser does not set an HttpOnly cookie from JavaScript.
 
-<Mermaid
-  chart={`sequenceDiagram
+<div className="max-sm:[&_button+span]:right-0 max-sm:[&_button+span]:left-auto max-sm:[&_button+span]:translate-x-0">
+  <Mermaid
+    chart={`sequenceDiagram
   participant B as Browser
   participant A as Auth server
   participant D as Token store
@@ -325,9 +235,10 @@ The client must possess the refresh credential. The server stores a verification
   D->>A: Rotation committed
   A->>B: New access token and replacement refresh cookie
   Note over A,D: Reuse of a consumed token revokes the refresh family`}
-/>
+  />
+</div>
 
-#### Atomic rotation contract
+### Atomic rotation contract
 
 The following is datastore pseudocode. `transaction` must provide row locking or an equivalent compare-and-set guarantee; two concurrent requests cannot both consume the same active token. Keep consumed records until the family expires so reuse can be recognized.
 
@@ -362,134 +273,38 @@ Do not throw an exception inside a transaction in a way that rolls back the reus
 
 Revoking the refresh family prevents further refreshes. Already-issued access tokens remain usable until expiry unless the resource server also checks revocation state. Device metadata may help detect anomalies, but a fingerprint is not cryptographic proof that a credential stayed on one device. [OAuth refresh-token replay protection](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14.2).
 
-#### Verify the lifecycle
+### Verify the lifecycle
 
 Check that one valid refresh returns a replacement, the consumed credential cannot refresh again, reuse commits family revocation, and two simultaneous refreshes cannot both succeed. Also check expiry, logout, missing cookies, invalid CSRF protection, and recovery after a lost response. These are different cases from merely accepting a valid JWT signature.
 
-### Token revocation strategies
+## Token revocation strategies
 
-Even with refresh tokens, you need ways to **immediately invalidate tokens** (e.g., user logout, security breach, account suspension).
+A payroll user may want to revoke one token, sign out of one browser or end every session after losing a device. Decide which operation the endpoint promises.
 
-#### Strategy 1: token blacklist (simple)
-
-Maintain a server-side list of revoked tokens. When a token is presented, check if it's blacklisted.
-
-**Pros:** Simple to implement, works for all token types
-
-**Cons:** Each protected request needs a revocation lookup with a defined freshness policy; use indexed identifiers and expire records when tokens expire.
-
-#### Strategy 2: track token identifiers
-
-Add a unique identifier (`jti`) to every token and track which ones are invalidated. This can make records smaller than storing whole tokens, but still needs a lookup and an expiry/cleanup policy.
-
-**Pros:** Per-token revocation with compact identifiers. The allowlist example below stores issued identifiers; a denylist would instead store revoked identifiers.
-
-**Cons:** Requires a datastore check, retention policy, and consistent failure handling
+The following service uses the verified claims above. Assume the store records each issued token ID until expiry and links it to its session. The lookup checks the token, session and account together. A missing or expired record denies access. Datastore failures must also prevent access.
 
 ```js
-// Generate token with JTI
-const jti = generateRandomId() // Unique token ID
-const token = jwt.sign(
-  {
-    userId: user.id,
-    jti: jti, // Add unique ID
-    type: 'access',
-  },
-  SECRET,
-  { expiresIn: '15m' }
-)
-
-// Store JTI in database when issued
-await db.tokenJtis.create({
-  jti: jti,
-  userId: user.id,
-  issuedAt: new Date(),
-  expiresAt: new Date(Date.now() + 15 * 60 * 1000),
-  isRevoked: false,
-})
-
-// Logout - revoke by marking JTI as revoked
-app.post('/logout', verifyAccessToken, async (req, res) => {
-  const token = req.headers.authorization.split(' ')[1]
-  const payload = jwt.decode(token)
-
-  await db.tokenJtis.updateOne({ jti: payload.jti }, { isRevoked: true })
-
-  res.json({ message: 'Logged out successfully' })
-})
-
-// Verification middleware
-async function verifyToken(req, res, next) {
-  const token = req.headers.authorization?.split(' ')[1]
-
-  try {
-    const payload = jwt.verify(token, SECRET)
-
-    // Check if JTI is revoked
-    const jti = await db.tokenJtis.findOne({ jti: payload.jti })
-    if (!jti || jti.isRevoked) {
-      return res.status(401).json({ error: 'Token has been revoked' })
-    }
-
-    req.user = payload
-    next()
-  } catch (err) {
-    res.status(401).json({ error: 'Invalid token' })
+async function authenticate(token, secretKey, store) {
+  const claims = verifyAccessToken(token, secretKey)
+  const state = await store.getActiveLogin({
+    userId: claims.sub,
+    sessionId: claims.sid,
+    tokenId: claims.jti,
+  })
+  if (!state || state.tokenVersion !== claims.version) {
+    throw new Error('Login no longer active')
   }
+  return claims
 }
 ```
 
-#### Strategy 3: token version/rotation - advanced
+- **Revoke one token.** Mark its `jti` inactive. If the refresh session remains active, the client can obtain another access token.
+- **Sign out of this browser.** In one transaction, invalidate the verified session and revoke its refresh family. Serialize this with rotation so a concurrent refresh cannot restore the session. Clear the browser cookies after commit.
+- **Sign out everywhere.** Increment the account version and revoke all sessions and refresh families atomically. Check the version on protected requests and prevent old sessions from minting tokens with the new version.
 
-Assign a version number to tokens and rotate it on logout. Only tokens with current version are valid.
+This example combines three checks to show how they interact. A service willing to accept a short delay after logout can skip some lookups and wait for already-issued tokens to expire.
 
-**Pros:** One database lookup per user (not per token), instant revocation, can revoke all user tokens
-
-**Cons:** Requires tracking per user, less granular than JTI
-
-```js
-// Login - include user's current token version
-const tokenVersion = user.tokenVersion // Read the stored value; do not reset it at login.
-const token = jwt.sign(
-  {
-    userId: user.id,
-    version: tokenVersion,
-  },
-  SECRET,
-  { expiresIn: '15m' }
-)
-
-// User logout - increment their token version
-app.post('/logout', verifyAccessToken, async (req, res) => {
-  await db.users.updateOne(
-    { id: req.user.userId },
-    { $inc: { tokenVersion: 1 } } // Invalidates all existing tokens for this user
-  )
-
-  res.json({ message: 'Logged out, all devices logged out' })
-})
-
-// Verification - compare token version against user's current version
-async function verifyToken(req, res, next) {
-  const token = req.headers.authorization?.split(' ')[1]
-
-  try {
-    const payload = jwt.verify(token, SECRET)
-    const user = await db.users.findOne({ id: payload.userId })
-
-    if (!user || payload.version !== user.tokenVersion) {
-      return res.status(401).json({ error: 'Token has been revoked' })
-    }
-
-    req.user = payload
-    next()
-  } catch (err) {
-    res.status(401).json({ error: 'Invalid token' })
-  }
-}
-```
-
-#### Choose revocation granularity
+### Choose revocation granularity
 
 | Strategy               | Stored state                                     | Effect of revocation                   |
 | ---------------------- | ------------------------------------------------ | -------------------------------------- |
@@ -499,37 +314,19 @@ async function verifyToken(req, res, next) {
 
 All three need a current lookup, directly or through a cache with an explicit freshness policy. An index can make a per-token lookup efficient; a per-user version does not eliminate the need to consult state. Choose the scope needed for logout and incident response instead of ranking the strategies as universally scalable or unscalable.
 
-### Security recommendations
-
-1. **Use strong secret keys** - At least 256 bits, randomly generated
-2. **Never expose secrets** - Keep secret keys secure, use environment variables
-3. **Set appropriate expiration** - Balance security and user experience
-4. **Avoid sensitive data in payload** - jwt payload is base64 encoded, not encrypted
-
-## Federated sign-in with OAuth and OpenID Connect
+# Federated sign-in with OAuth and OpenID Connect
 
 **OAuth 2.0** provides delegated authorization: an application obtains scoped access to a resource. **OpenID Connect (OIDC)** adds an identity layer and ID tokens for sign-in. Google supports OIDC; other providers can expose different identity APIs. Do not assume an OAuth access token from any provider is itself a login assertion. [OIDC Core](https://openid.net/specs/openid-connect-core-1_0.html).
 
-### Why OAuth?
+## What the provider handles
 
-**For users:**
+The provider authenticates the person and can obtain consent to share profile data. The payroll app still needs a local account mapping, access rules and a session lifecycle. An employee who can sign in with Google is not automatically entitled to view payroll records.
 
-- No need to create yet another account
-- Faster registration process
-- Trust established providers' security
-- One less password to remember
-
-**For developers:**
-
-- Reduce development time (no need to build authentication from scratch)
-- Lower security risks (password storage handled by provider)
-- Access user data with permission (email, profile picture, etc.)
-
-### OAuth 2.0 flow
+## OAuth 2.0 flow
 
 The following example uses a confidential server-side web application and Google OIDC. Its backend holds the client secret. Public clients such as browser-only applications do not safely hold that secret and use their provider's supported authorization-code/PKCE flow.
 
-#### Setup phase
+### Setup phase
 
 1. **Register your application** at [Google Cloud Console](https://console.cloud.google.com/)
 2. **Create OAuth 2.0 credentials** and receive:
@@ -537,56 +334,16 @@ The following example uses a confidential server-side web application and Google
    - `client_secret` - Secret key for server communication
 3. **Configure authorized redirect URIs** (e.g., `https://yourapp.com/auth/google/callback`)
 
-#### Authentication flow
+### Authentication flow
 
-```
-┌─────────┐                                  ┌──────────┐                     ┌─────────────┐
-│  User   │                                  │ Your App │                     │   Google    │
-└────┬────┘                                  └────┬─────┘                     └──────┬──────┘
-     │                                            │                                  │
-     │  1. Click "Login with Google"              │                                  │
-     │───────────────────────────────────────────>│                                  │
-     │                                            │                                  │
-     │  2. Redirect to Google OAuth               │                                  │
-     │<───────────────────────────────────────────│                                  │
-     │                                                                               │
-     │  https://accounts.google.com/o/oauth2/v2/auth?                                │
-     │     client_id=YOUR_CLIENT_ID&                                                 │
-     │     redirect_uri=yourapp.com/callback&                                        │
-     │     response_type=code&                                                       │
-     │     scope=openid%20profile%20email                                            │
-     │                                                                               │
-     │  3. User logs in & authorizes                                                 │
-     │──────────────────────────────────────────────────────────────────────────────>│
-     │                                            │                                  │
-     │                                              4. Redirect back with code       │
-     │                                              yourapp.com/callback?code=xx     │
-     │                                            |<─────────────────────────────────│
-     │                                            │                                  │
-     │                                            │                                  │
-     │                                            │  5. Exchange code for token      │
-     │                                            │  POST /oauth/token               │
-     │                                            │  - code: xx                      │
-     │                                            │  - client_id                     │
-     │                                            │  - client_secret                 │
-     │                                            │─────────────────────────────────>│
-     │                                            │                                  │
-     │                                            │  6. Return access_token          │
-     │                                            │<─────────────────────────────────│
-     │                                            │                                  │
-     │                                            │  7. Fetch user info              │
-     │                                            │  GET /api/user                   │
-     │                                            │  Authorization: Bearer TOKEN     │
-     │                                            │─────────────────────────────────>│
-     │                                            │                                  │
-     │                                            │  8. Return user data             │
-     │                                            │<─────────────────────────────────│
-     │                                            │                                  │
-     │  9. Create session & redirect              │                                  │
-     │<───────────────────────────────────────────│                                  │
-```
+<SketchDiagram
+  src="/static/images/authentication/oidc.svg"
+  alt="The browser carries a code back to the app. The backend exchanges it with Google and validates the ID token before starting a session."
+  width={488}
+  height={727}
+/>
 
-### Detailed steps
+## Detailed steps
 
 **Step 1: Initiate login**
 
@@ -630,7 +387,7 @@ User logs in to Google (if not already) and approves the requested permissions (
 Google redirects back to your specified callback:
 
 ```
-https://yourapp.com/callback?code=AUTHORIZATION_CODE&state=RANDOM_STATE&scope=openid+profile+email
+https://yourapp.com/auth/google/callback?code=AUTHORIZATION_CODE&state=RANDOM_STATE&scope=openid+profile+email
 ```
 
 **Step 5: Exchange code for access token**
@@ -700,33 +457,27 @@ const userData = await userResponse.json()
 if (userData.sub !== identity.sub) throw new Error('Subject mismatch')
 ```
 
-**Step 9: create session**
+**Step 9: create a local session**
 
-Create your own application session/token for the user:
+Look up the account by verified issuer and subject. Require an existing employee mapping or an approved enrollment flow. Regenerate the temporary Express session after login so the pre-login ID cannot be reused. The session middleware sets the secure cookie.
 
 ```js
-// Create user in your database (if new)
-const user = await User.findOrCreate({
-  issuer: identity.iss,
-  subject: identity.sub,
-  email: userData.email,
-  name: userData.name,
-  picture: userData.picture,
-})
+const user = await accounts.findByIdentity(identity.iss, identity.sub)
+if (!user) return res.sendStatus(403)
 
-// Generate your app's session token
-const sessionToken = jwt.sign({ userId: user.id }, YOUR_SECRET, {
-  algorithm: 'HS256',
-  expiresIn: '15m',
+req.session.regenerate((error) => {
+  if (error) return next(error)
+  req.session.userId = user.id
+  req.session.save((saveError) => {
+    if (saveError) return next(saveError)
+    res.redirect('/payroll')
+  })
 })
-
-// Set cookie or return token to client
-res.cookie('session', sessionToken, { httpOnly: true, secure: true, sameSite: 'lax' })
 ```
 
-### OAuth scopes
+## OAuth scopes
 
-Scopes define what data your app can access. Each provider has its own set of scopes. E.g.
+Scopes describe the access an application requests. The examples below include OpenID Connect and provider-specific scopes.
 
 | Scope     | Description                            |
 | --------- | -------------------------------------- |
@@ -737,7 +488,7 @@ Scopes define what data your app can access. Each provider has its own set of sc
 
 **Important:** Only request scopes you actually need! Users are less likely to authorize apps that request excessive permissions.
 
-### Security considerations
+## Security considerations
 
 1. Validate one-time state in the same server session that initiated sign-in, as shown above. Browser `sessionStorage` is not accessible to a server-side callback.
 2. Use PKCE and the provider's supported code flow; keep confidential-client secrets on the server.
@@ -746,24 +497,24 @@ Scopes define what data your app can access. Each provider has its own set of sc
 
 [OAuth security best current practice](https://www.rfc-editor.org/rfc/rfc9700.html).
 
-### Popular OAuth providers
+## Popular OAuth providers
 
 | Provider   | Use Cases                          | Documentation                                                                  |
 | ---------- | ---------------------------------- | ------------------------------------------------------------------------------ |
 | **Google** | General purpose, wide reach        | [Google OAuth](https://developers.google.com/identity/protocols/oauth2)        |
 | **GitHub** | Developer tools, code repositories | [GitHub OAuth](https://docs.github.com/en/developers/apps/building-oauth-apps) |
 
-### Why exchange a code?
+## Why exchange a code?
 
 An authorization code is short-lived, single-use, and bound to the client and redirect URI. PKCE additionally binds redemption to the verifier created for that request. The browser can carry the code back to the application without putting an API access token in the redirect URL.
 
 The backend handling in this example is one client architecture, not a property of every OAuth flow. A code can also leak, so protect callback URLs, logs, session binding, and token exchange. Keep access and refresh credentials out of URLs.
 
-## Single sign-on (SSO)
+# Single sign-on (SSO)
 
 **Single Sign-On (SSO)** allows users to authenticate once and gain access to multiple applications without re-entering credentials. It's a centralized authentication mechanism commonly used in enterprise environments.
 
-### The problem SSO solves
+## The problem SSO solves
 
 Imagine a large organization with multiple internal applications:
 
@@ -779,98 +530,18 @@ Without SSO, users would need to:
 
 SSO solves this by providing `one authentication point` for all services.
 
-### How SSO works
+## How SSO works
 
-SSO relies on a **central authentication server** (often called an Identity Provider or IdP) that all applications trust.
+Each application trusts an identity provider (IdP). This ticket-based example shows what happens when someone who has already signed in to App A opens App B.
 
-```
-┌─────────┐                 ┌──────────┐                 ┌──────────┐                 ┌──────────┐
-│  User   │                 │  App A   │                 │  App B   │                 │   SSO    │
-└────┬────┘                 └────┬─────┘                 └────┬─────┘                 └────┬─────┘
-     │                           │                            │                            │
-     │  1. Visit app-a.com       │                            │                            │
-     │──────────────────────────>│                            │                            │
-     │                           │                            │                            │
-     │                           │  2. No session found       │                            │
-     │                           │     redirect to SSO        │                            │
-     │                           │                            │                            │
-     │  3. Redirect to SSO login                                                           │
-     │     sso.com?returnUrl=app-a.com&appId=app-a                                         │
-     │────────────────────────────────────────────────────────────────────────────────────>│
-     │                           │                            │                            │
-     │  4. Show login page                                                                 │
-     │<────────────────────────────────────────────────────────────────────────────────────│
-     │                           │                            │                            │
-     │  5. Submit credentials and authenticates                                            │
-     │────────────────────────────────────────────────────────────────────────────────────>│
-     │                           │                            │                            │
-     │                           │                            │  6. Validate credentials   │
-     │                           │                            │     Create session         │
-     │                           │                            │     Generate ticket        │
-     │                           │                            │                            │
-     │  7. Redirect with ticket                                                            │
-     │     app-a.com?ticket=xyz123                                                         │
-     │     Set-Cookie: ssoSession=abc (sso.com domain)                                     │
-     │<────────────────────────────────────────────────────────────────────────────────────│
-     │                           │                            │                            │
-     │  8. Request with ticket   │                            │                            │
-     │──────────────────────────>│                            │                            │
-     │                           │                            │                            │
-     │                           │  9. Validate ticket (server-to-server)                  │
-     │                           │     POST sso.com/validate                               │
-     │                           │     { ticket: "xyz123", appId: "app_a" }                │
-     │                           │────────────────────────────────────────────────────────>│
-     │                           │                            │                            │
-     │                           │  10. Return user info      │                            │
-     │                           │      { userId, email, name, valid: true }               │
-     │                           │<────────────────────────────────────────────────────────│
-     │                           │                            │                            │
-     │                           │  11. Create session        │                            │
-     │                           │                            │                            │
-     │ 12.Return app-a.com page                               │                            │
-     │    Set-Cookie: appASession                             │                            │
-     │<──────────────────────────│                            │                            │
-     │                           │                            │                            │
-     │  --- User now has 2 sessions: sso.com & app-a.com ---  │                            │
-     │                           │                            │                            │
-     │  13. Visit app-b.com                                                                │
-     │───────────────────────────────────────────────────────>│                            │
-     │                           │                            │                            │
-     │                           │                            │  14. No session            │
-     │                           │                            │      redirect to SSO       │
-     │                           │                            │                            │
-     │  15. Redirect to SSO                                                                │
-     │     sso.com?returnUrl=app-b.com&appId=app-b                                         │
-     │────────────────────────────────────────────────────────────────────────────────────>│
-     │                           │                            │                            │
-     │                           │                            │  16. Check SSO cookie      │
-     │                           │                            │      Session exists!       │
-     │                           │                            │      No login needed       │
-     │                           │                            │      Generate ticket       │
-     │                           │                            │                            │
-     │  17. Redirect with ticket                              │                            │
-     │      app-b.com?ticket=abc789                           │                            │
-     │<────────────────────────────────────────────────────────────────────────────────────│
-     │                           │                            │                            │
-     │  18. Request with ticket                               │                            │
-     │───────────────────────────────────────────────────────>│                            │
-     │                           │                            │                            │
-     │                           │                            │  19. Validate ticket       │
-     │                           │                            │──────────────────────────> │
-     │                           │                            │                            │
-     │                           │                            │  20. Return user info      │
-     │                           │                            │<────────────────────────── │
-     │                           │                            │                            │
-     │                           │                            │  21. Create session        │
-     │                           │                            │                            │
-     │  22. Return app-b.com page                                                          │
-     │      Set-Cookie: appBSession                                                        │
-     │<───────────────────────────────────────────────────────│                            │
-     │                           │                            │                            │
-     │  --- User now has 3 sessions: sso.com, app-a.com, app-b.com ---                     │
-```
+<SketchDiagram
+  src="/static/images/authentication/sso.svg"
+  alt="App B relies on an existing identity provider session and validates its own ticket before setting a separate session cookie."
+  width={488}
+  height={727}
+/>
 
-#### First-time access flow
+### First-time access flow
 
 1. User visits `app-a.com`
 2. App A checks if user has a valid session → No
@@ -888,7 +559,7 @@ Now the user has **two active sessions**:
 - One with the SSO server (`sso.example.com`)
 - One with App A (`app-a.com`)
 
-#### Accessing another application
+### Accessing another application
 
 1. User visits `app-b.com`
 2. App B checks if user has a valid session → No
@@ -899,7 +570,7 @@ Now the user has **two active sessions**:
 7. App B validates and creates its own session
 8. User accesses the resource without re-entering credentials
 
-### Benefits and challenges
+## Benefits and challenges
 
 **Benefits:**
 
@@ -913,7 +584,7 @@ Now the user has **two active sessions**:
 - Implementation complexity - Requires coordination across applications
 - Security risk - Compromised SSO credentials expose all applications
 
-### Popular SSO providers
+## Popular SSO providers
 
 | Provider         | Use Cases                        | Documentation                                                     |
 | ---------------- | -------------------------------- | ----------------------------------------------------------------- |
@@ -921,19 +592,19 @@ Now the user has **two active sessions**:
 | Auth0            | Developer-friendly, customizable | [Auth0 Docs](https://auth0.com/docs)                              |
 | Google Workspace | Google-integrated organizations  | [Google Workspace SSO](https://support.google.com/a/answer/60224) |
 
-### SSO describes the experience, not one ticket protocol
+## SSO describes the experience, not one ticket protocol
 
 SSO means a user can reach several applications without re-entering credentials after authenticating with the identity provider. It can be implemented with OIDC, SAML, CAS, or other protocols. The one-time-ticket diagram above is a conceptual ticket-based example, not a rule that SSO bypasses authorization codes or client authentication.
 
 Internal applications still need authenticated exchanges, bounded assertions, redirect validation, and protection against replay. Belonging to one organization does not make a bearer credential safe to expose. State which protocol and client type you use before deciding which credentials and validation steps are required.
 
-## QR code authentication
+# QR code and cross-device login
 
 A QR code transports data. It does not authenticate a user by itself. In a cross-device login, an already authenticated phone approves a pending browser login, and the server binds that approval to the initiating browser.
 
 [QRCode generator](https://toolhub.run/tools/qr-generator) and [QRCode parser](https://toolhub.run/tools/qr-parser) help inspect the encoded data; do not put access credentials in a QR you intend to display publicly.
 
-### Separate the public identifier from token retrieval
+## Separate the public identifier from token retrieval
 
 Use two boundaries:
 
@@ -942,8 +613,9 @@ Use two boundaries:
 
 An authenticated mobile session approves the public ID. A device name, IP address, or browser fingerprint can provide context for the confirmation screen, but is not proof that a polling client is the initiating browser.
 
-<Mermaid
-  chart={`sequenceDiagram
+<div className="max-sm:[&_button+span]:right-0 max-sm:[&_button+span]:left-auto max-sm:[&_button+span]:translate-x-0">
+  <Mermaid
+    chart={`sequenceDiagram
   participant B as Initiating browser
   participant S as Server
   participant M as Authenticated phone
@@ -956,9 +628,10 @@ An authenticated mobile session approves the public ID. A device name, IP addres
   B->>S: Poll with private browser session cookie
   S->>S: Atomically consume approved pending login
   S->>B: Rotate browser session ID and establish authenticated session`}
-/>
+  />
+</div>
 
-### Server-side state transitions
+## Server-side state transitions
 
 The following is pseudocode for the server contract, not a complete endpoint implementation. Browser endpoints also need their applicable CSRF and origin checks.
 
@@ -987,15 +660,13 @@ consume(qrCodeId, browser_session):
 
 Also support explicit cancellation and expiry. Stop browser polling on completion, cancellation, or expiry; a polling interval is not a security property. Make consumption atomic so two requests cannot both exchange the same approval.
 
-### Verify the cross-device boundary
+## Verify the cross-device boundary
 
 With the same public QR ID, a different browser session must not retrieve or consume the approved login. Reject approvals after expiry, confirmation credentials from a different user, and repeated consumption. Test cancellation and a lost network response as well as the successful path.
 
 A relayed or substituted QR can still trick a person into approving the attacker's browser. Show the requesting application and context clearly, require explicit approval, and document that scanning alone is not proof of intent. A temporary bearer credential limits its lifetime; it does not independently prove that a message came from one physical device.
 
-## Comparison & best practices
-
-### Choose the relevant layer
+# Choosing an authentication architecture
 
 | Question                                              | Mechanism                                        | Design work that remains                                           |
 | ----------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------ |
@@ -1007,6 +678,12 @@ A relayed or substituted QR can still trick a person into approving the attacker
 
 For a same-site browser application, begin with a server-managed session and secure cookie unless a requirement justifies a different arrangement. For a resource API, decide whether an opaque token or a signed access token better fits validation and revocation needs. Federation and QR approval can establish either kind of application login; they do not replace those decisions.
 
+# Security best practices
+
 Use HTTPS, validate inputs and redirects, protect state-changing requests, and rate-limit login attempts according to the threat model. Consider passkeys or other phishing-resistant authentication where supported. Token lifetime, lockout duration, and retry limits are application policies, not fixed universal numbers.
 
 Before accepting an implementation, test its failure paths: expired credentials, replay, logout, concurrent refresh, denied consent, lost responses, and a different browser attempting to consume a QR approval. A successful login alone does not verify those boundaries.
+
+# Conclusion
+
+For the payroll app, use the employer’s identity provider to sign employees in, map each verified identity to an employee record and keep a separate application session. Check ownership when someone opens a payslip and require fresh verification before changing payment details. When employment ends, revoke local sessions and refresh credentials as well as disabling future sign-ins at the provider.

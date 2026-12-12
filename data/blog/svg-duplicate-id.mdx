@@ -3,7 +3,6 @@ title: How to fix duplicate svg id collisions in React
 tags: [web, svg, react]
 date: 2025-10-12
 summary: Prevent duplicate SVG IDs in React with useId, and learn when simplifying an icon can remove the need for IDs.
-reviewed: 2026-11-17
 ---
 
 When building modern web applications, you'll often import SVG files as React components for icons, illustrations, or graphics. However, a common but subtle issue arises when using multiple instances of SVGs that contain same internal id: **duplicate id collisions**. This problem can cause visual glitches, broken gradients, incorrect clip paths, and accessibility issues. In this post, I'll explain what causes these collisions and show you multiple ways to fix them.

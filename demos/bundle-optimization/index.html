@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KaTeX preview with a {{variant}} import</title>
+    <link rel="stylesheet" href="../demo.css" />
+    <link rel="stylesheet" href="../katex.min.css" />
+  </head>
+  <body class="bg-stone-50 text-stone-900 dark:bg-stone-900 dark:text-stone-100">
+    <main class="mx-auto max-w-xl px-6 py-16">
+      <a class="underline underline-offset-4" href="../../blog/web-performance-optimization"
+        >← Back to the article</a
+      >
+      <h1 class="mt-8 text-3xl font-semibold">KaTeX with a {{variant}} import</h1>
+      <p class="my-5 leading-7">
+        Open Network in DevTools, filter by JS and reload. Preview the expression twice to see when
+        the renderer loads.
+      </p>
+      <div class="rounded-xl border border-stone-400 p-6">
+        <code class="block text-xl">x^2</code>
+        <button
+          class="my-4 cursor-pointer rounded-lg bg-amber-300 px-4 py-2 font-medium text-stone-950 hover:bg-amber-200"
+        >
+          Preview math
+        </button>
+        <output class="block min-h-12 text-3xl" aria-live="polite"></output>
+      </div>
+      <a class="mt-6 inline-block underline underline-offset-4" href="../{{other}}/index.html"
+        >Try the {{other}} import →</a
+      >
+    </main>
+    <script src="main.js"></script>
+  </body>
+</html>

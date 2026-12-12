@@ -70,7 +70,9 @@ summary: 'A concise description of the post.'
 Write the post here.
 ```
 
-Only `title` and `date` are required by the schema; include tags and a summary for useful listings and metadata. Optional fields include `lastmod`, `reviewed`, `draft`, `images`, `authors`, `layout`, `bibliography`, and `canonicalUrl`. See `contentlayer.config.ts` for the schema and processing pipeline.
+Only `title` and `date` are required by the schema; include tags and a summary for useful listings and metadata. Optional fields include `lastmod`, `reviewed`, `archived`, `draft`, `images`, `authors`, `layout`, `bibliography`, and `canonicalUrl`. See `contentlayer.config.ts` for the schema and processing pipeline.
+
+Set `archived: true` to move a published post from the homepage and main blog listing to `/blog/archive`. Its URL stays the same. Archived posts remain searchable and are excluded from topic pages and tag counts. Remove the field to restore the post.
 
 Preview posts with `pnpm dev`. Set `draft: true` in frontmatter while writing, then remove it or set it to `false` when the post is ready to publish.
 

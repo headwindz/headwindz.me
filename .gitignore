@@ -20,6 +20,7 @@ public/sitemap.xml
 
 # production
 /build
+/public/bundle-optimization/
 *.xml
 
 # rss feed

@@ -1,6 +1,7 @@
 ---
 title: 'Demystifying modern AI concepts'
 date: '2026-09-25'
+updatedAt: 2026-12-12
 featured: true
 tags: ['ai', 'architecture', 'notes']
 summary: 'A glossary of modern AI architecture, from LLMs, tools, and workflows to multi-agent orchestration, guardrails, harnesses, observability, and evals.'
@@ -20,7 +21,7 @@ A **large language model (LLM)** predicts a distribution over tokens from the su
 
 $$P(w_t \mid w_1, w_2, \dots, w_{t-1})$$
 
-Architecturally, modern frontier LLMs are dense or mixture-of-experts (MoE) transformer decoders. They possess strong semantic understanding, pattern completion, code generation, and logical reasoning capabilities across natural language and structured formats.
+Many language models use a Transformer decoder. Some use dense layers, while mixture-of-experts models route tokens to a subset of experts. Both can generate a plausible answer from incomplete evidence. For a question about a company’s travel policy, the model needs access to the policy that applies to that trip.
 
 Crucially, an LLM is **passive, stateless, and computationally bounded**:
 
@@ -88,27 +89,38 @@ Use workflows for high-volume, mission-critical business processes with strict c
 
 **Tools** expose capabilities through interfaces the model can request, commonly a name, description, and input schema. A tool may perform deterministic arithmetic, query changing external state, or call another model. Its interface does not make its output deterministic.
 
-An LLM cannot directly call a function. It generates a structured text payload indicating its intent to invoke a function along with the parsed parameters. The host runtime verifies the parameters, executes the actual code, and passes the output back to the model.
+A tool call is a request. The runtime checks the arguments and the caller’s permission before executing it. Here is a shortened, illustrative exchange for a fictional travel policy. The ID lets the runtime pair a result with its request even if several calls are outstanding.
 
 ```json
-{
-  "type": "function",
-  "function": {
-    "name": "query_database",
-    "description": "Execute a read-only SQL query against the read-replica analytics cluster.",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "sql": {
-          "type": "string",
-          "description": "The SELECT SQL query to execute."
+[
+  { "role": "user", "content": "What is the hotel limit for Paris in June 2026?" },
+  {
+    "role": "assistant",
+    "tool_calls": [
+      {
+        "id": "call_17",
+        "type": "function",
+        "function": {
+          "name": "lookup_lodging",
+          "arguments": "{\"city\":\"Paris\",\"month\":\"2026-06\"}"
         }
-      },
-      "required": ["sql"]
-    }
-  }
-}
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_17",
+    "content": "{\"policyId\":\"TR-6\",\"nightlyEUR\":180}"
+  },
+  { "role": "assistant", "content": "Policy TR-6 allows €180 per night in Paris for June 2026." }
+]
 ```
+
+The first inference ends with a tool request. The application parses the arguments, performs the lookup and appends the result. A second inference can now answer the question. Different providers use different message formats. [Function calling](https://platform.openai.com/docs/guides/function-calling)
+
+### Structured outputs and tool calls
+
+If the next step is to populate an expense form, ask for a **structured output** with fields such as `policyId`, `currency` and `nightlyLimit`. A tool call asks the application to do something. A structured response gives the application a result it can parse. Both can use a schema. A valid number can still come from an expired policy, so check the effective date and source separately.
 
 ### Capabilities unlocked by tools
 
@@ -116,20 +128,23 @@ An LLM cannot directly call a function. It generates a structured text payload i
 - **Deterministic computation**: Delegate math, cryptographic hashing, or sorting to a native runtime instead of relying on token approximation.
 - **State mutation**: Write files, deploy cloud infrastructure, issue GitHub pull requests, or send transactional alerts.
 
-```typescript
-// Concrete tool declaration using Vercel AI SDK
+This [AI SDK 5 tool](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling) uses a fixed fixture so you can try it without a service account. A production lookup would scope the query to the signed-in employee and check the policy dates.
+
+```ts
 import { tool } from 'ai'
 import { z } from 'zod'
 
-export const weatherTool = tool({
-  description: 'Get current temperature and forecast for a geographic location.',
-  parameters: z.object({
-    city: z.string().describe('City name, e.g., San Francisco'),
-    units: z.enum(['celsius', 'fahrenheit']).default('celsius'),
+export const lookupLodging = tool({
+  description: 'Look up a monthly hotel limit for a city.',
+  inputSchema: z.object({
+    city: z.string(),
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   }),
-  execute: async ({ city, units }) => {
-    const res = await fetch(`https://api.weather.internal/v1?city=${city}&units=${units}`)
-    return res.json()
+  execute: async ({ city, month }) => {
+    if (city === 'Paris' && month === '2026-06') {
+      return { policyId: 'TR-6', nightlyEUR: 180 }
+    }
+    return { error: 'No matching policy in this fixture' }
   },
 })
 ```
@@ -168,6 +183,12 @@ Memory is part of context engineering. The application decides what to retain, h
 
 For example, the assistant may keep the policy documents it has checked in short-term memory. In a later conversation, it may recall a saved preference to include effective dates and links to sources in policy summaries.
 
+### Compaction and evidence
+
+When the next call would exceed its context budget, the runtime can replace older turns with a shorter record. Keep the original evidence available outside the summary. For example, compressing “€180 per night in Paris in June, excluding approved conference hotels” to “Paris limit €180” loses both the date and the exception.
+
+A useful checkpoint records the user’s question, policy ID, effective dates, unresolved exceptions and a link to the passage. If the traveler later mentions a conference, reload that passage. Store approval decisions and completed transactions separately so a summary cannot silently change them.
+
 ### Retrieval-augmented generation (RAG)
 
 **Retrieval-augmented generation** looks up relevant information in an external collection and supplies it to the model as evidence for an answer. A typical vector-based pipeline works in three steps. [Original RAG paper](https://arxiv.org/abs/2005.11401)
@@ -186,17 +207,15 @@ An agent uses tools and context to decide what to do next. MCP connects agents t
 
 ### What is an agent?
 
-An **agent** is an autonomous system that wraps an LLM in an iterative execution loop with access to external tools and memory to achieve a high-level goal.
+An **agent** uses a model to choose its next action in a loop. The runtime supplies tools, returns observations and decides when to stop. A single task can run entirely from the current conversation. Persistent memory is optional.
 
-$$\text{Agent} = \text{LLM} + \text{Tools} + \text{Memory} + \text{Execution Loop}$$
-
-While a raw LLM answers a question, an agent pursues an objective. The user provides a target state (e.g., `Fix the failing unit tests in the authentication service`), and the agent autonomously reasons about the problem, chooses actions, inspects intermediate results, and self-corrects until the goal is achieved.
+For example, a travel assistant might look up the Paris hotel limit, notice that the trip overlaps two policy versions and fetch the rule for trips that cross an effective date. If the rule is missing, asking a person for clarification is a valid outcome.
 
 ### Core features of an agent
 
 1. **Autonomy**: Operates independently without requiring human guidance at every micro-step. It determines the sequence and count of operations on the fly.
 2. **Goal-based**: Driven by an explicit objective. Instead of blindly executing hardcoded procedural scripts, it evaluates whether each step brings it closer to the target state.
-3. **Adaptability**: Dynamically recovers from failures. When a tool call returns an error, a file is missing, or a hypothesis is refuted, the agent inspects the feedback, alters its plan, and tries an alternative path.
+3. **Adaptability**: Observations can change the next step. A failed lookup might lead to a revised query, a request for help or an explicit stop.
 
 ### The agent loop
 
@@ -218,47 +237,26 @@ On each iteration, the runtime assembles the current task context and calls the 
 3. **Act (Execution)**: The host runtime executes the tool (e.g., database query, shell command, API call).
 4. **Observe (Feedback ingestion)**: The execution output is appended back into the agent context window as a new message, triggering the next reasoning cycle.
 
-```typescript
-// Conceptual implementation of an autonomous ReAct agent loop
-interface Tool {
-  name: string
-  description: string
-  execute: (args: Record<string, unknown>) => Promise<string>
-}
+### How a bounded loop handles failures
 
-async function runAgent(goal: string, tools: Tool[], maxIterations = 10) {
-  const messages: Array<{ role: string; content: string }> = [
-    {
-      role: 'system',
-      content: 'You are an autonomous agent. Reason, plan, and call tools to reach the goal.',
-    },
-    { role: 'user', content: goal },
-  ]
+A runtime can process the exchange above with the following pseudocode. Each model call sees the previous response and the matching tool results. The dispatcher checks access every time.
 
-  for (let i = 0; i < maxIterations; i++) {
-    // 1. Think & Plan: Call LLM with tool schemas
-    const response = await callLLMWithTools(messages, tools)
-
-    if (response.isComplete) {
-      return response.finalAnswer
-    }
-
-    // 2. Act: Execute selected tool
-    const { toolName, args } = response.selectedToolCall
-    const tool = tools.find((t) => t.name === toolName)
-    if (!tool) throw new Error(`Tool ${toolName} not found`)
-
-    // 3. Observe: Capture environmental feedback
-    const observation = await tool.execute(args)
-
-    // Feed back into loop
-    messages.push({ role: 'assistant', content: `Tool call: ${toolName}(${JSON.stringify(args)})` })
-    messages.push({ role: 'tool', content: observation })
-  }
-
-  throw new Error('Agent exceeded maximum reasoning iterations')
-}
+```text
+until the turn budget or deadline is reached:
+    response = call model with messages and available tools
+    append response to messages
+    if response has no tool requests:
+        check the answer against the task's completion criteria
+        return the answer or report what remains unresolved
+    for each request in response:
+        validate the tool name, arguments and user permissions
+        if denied, record a refusal for this call ID
+        otherwise, execute with a timeout and record the result or error
+        append that observation with the original call ID
+stop and report the last completed step
 ```
+
+A timeout on a policy lookup can justify a bounded retry. A timeout after submitting an expense is ambiguous. The service may have accepted it before the response was lost. Save an idempotency key for the logical submission, query its status and reuse that key if the service supports safe retries. If the outcome is unknown and the service has no deduplication mechanism, pause for reconciliation.
 
 ### Plan-and-execute
 
@@ -298,14 +296,14 @@ Function calling gives the model a way to request a named operation with structu
 
 With MCP, both hosts can connect to the same compatible issue-tracker server. Their MCP clients discover tools through `tools/list` and invoke them through `tools/call`. Each host can still use its model's function-calling interface to present the tools and receive a call request. The shared protocol is especially valuable when several hosts need the same integrations. [MCP architecture and tool discovery](https://modelcontextprotocol.io/docs/learn/architecture)
 
-### The relationship between MCP and tools: MCP as a standardized tool collection
+### How MCP relates to tools
 
 A common point of confusion is the distinction between a **tool** and **MCP**.
 
 An MCP server can expose tools, resources, and prompts through a negotiated protocol. A separate process is common, but process placement is an implementation choice:
 
-- **Tool (the atomic unit)**: A single function with a JSON Schema (e.g., `git_commit` or `read_file`). By itself, a tool is just an isolated function signature embedded in application code.
-- **MCP (the collection and protocol)**: An architectural boundary and packaging standard. An MCP server packages an entire suite of related tools (e.g., a GitHub MCP server exposes `create_issue`, `merge_pr`, `fetch_diff`, `list_commits`) and serves them over `stdio` or Streamable HTTP (or legacy HTTP/SSE transports) using standard JSON-RPC contracts.
+- A **tool** describes an operation, its inputs and what the caller can expect back. Its implementation can live in the host or behind a remote service.
+- **MCP** defines how a client discovers and uses capabilities exposed by a server. A server can offer a single tool, many tools or only resources and prompts.
 
 ```
 ┌────────────────────────────────────────────────────────┐
@@ -335,40 +333,30 @@ MCP exposes three fundamental capabilities from servers to clients:
 2. **Resources**: Read-only contextual data, similar to REST `GET` endpoints or virtual filesystems (e.g., file contents, server logs, database tables).
 3. **Prompts**: Pre-configured prompt templates authored by the tool provider for common workflows.
 
-```typescript
-// Example: Creating a lightweight MCP Server exposing a collection of SQLite tools
-import { Server } from '@modelcontextprotocol/sdk/server/index.js'
+Here is the same hotel lookup as a local MCP server. Save it as `policy.mjs` with `@modelcontextprotocol/sdk` 1.x and Zod 3 installed. The SDK registers both discovery and execution for the tool. A client launches `node policy.mjs` over stdio, lists the tools, then calls `lookup_lodging` with the city and month. [MCP tool protocol](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
+
+```js
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
+import { z } from 'zod'
 
-const server = new Server(
-  { name: 'sqlite-mcp-server', version: '1.0.0' },
-  { capabilities: { tools: {}, resources: {} } }
+const server = new McpServer({ name: 'travel-policy', version: '1.0.0' })
+server.registerTool(
+  'lookup_lodging',
+  {
+    description: 'Look up a monthly hotel limit in the sample policy.',
+    inputSchema: { city: z.string(), month: z.string() },
+  },
+  async ({ city, month }) => {
+    const found = city === 'Paris' && month === '2026-06'
+    const text = found ? 'TR-6: EUR 180 per night' : 'No matching policy in this fixture'
+    return { content: [{ type: 'text', text }] }
+  }
 )
-
-// Expose a collection of tools
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: 'execute_sql',
-      description: 'Run SQL query on local SQLite database',
-      inputSchema: {
-        type: 'object',
-        properties: { query: { type: 'string' } },
-        required: ['query'],
-      },
-    },
-    {
-      name: 'list_tables',
-      description: 'List all existing database tables and schema definitions',
-      inputSchema: { type: 'object', properties: {} },
-    },
-  ],
-}))
-
-const transport = new StdioServerTransport()
-await server.connect(transport)
+await server.connect(new StdioServerTransport())
 ```
+
+The host still decides which results to send to a model. A local server can read a local document, and the host can subsequently transmit its contents to a remote model. Apply access and data-sharing policies at both boundaries.
 
 ### When to use MCP
 
@@ -397,7 +385,7 @@ Skills are typically defined as Markdown or declarative config files (such as `S
 
 A useful loading strategy for skills is **progressive disclosure**: load the description first, then the instructions and references when relevant. Specific loading behavior depends on the host.
 
-In large codebases or enterprise environments, an agent may have access to 50+ specialized skills (e.g., security auditing, database migrations, React performance profiling, Kubernetes deployments). If an agent dumped every skill's full text into the system prompt on turn 1, it would consume substantial context before the user asks a question; the size depends on the actual files. This causes **prompt bloating**, **context exhaustion**, and severe **attention dilution** ("lost in the middle").
+Loading dozens of full playbooks on every turn leaves less room for evidence. A short catalog lets the host select the relevant instructions when it identifies a task.
 
 Progressive disclosure solves this by loading skills in three progressive tiers:
 
@@ -419,7 +407,6 @@ Progressive disclosure solves this by loading skills in three progressive tiers:
 ---
 name: 'security-audit-skill'
 description: 'Instructions and heuristics for auditing TypeScript codebases for OWASP Top 10 vulnerabilities. Use when reviewing code for security flaws.'
-tools: ['read_file', 'rg_search', 'run_linter']
 ---
 
 # Security Audit Playbook
@@ -448,11 +435,11 @@ Use skills to institutionalize organizational playbooks and keep agent behavior 
 
 A **plugin** is a self-contained distribution and packaging mechanism that bundles tools, skills, assets, and authentication configurations into a single installable unit.
 
-Plugins bridge software systems with agent runtimes. A GitHub plugin might package:
+The manifest below is illustrative. Each host defines its own format. A GitHub plugin might package:
 
 - 12 individual API tools (`create_issue`, `merge_pr`, `fetch_diff`, etc.)
-- 2 specialized skills (PR review guidelines, branch naming conventions)
-- OAuth credentials or API key configuration
+- OAuth client configuration and references to credentials managed by the host
+- Two skills for reviewing pull requests and naming branches
 
 ```json
 {
@@ -486,41 +473,29 @@ Multi-agent systems divide work among agents. An orchestrator can route that wor
 
 ### What is a multi-agent system?
 
-A **multi-agent system (MAS)** is a collaborative architecture where multiple specialized agents work together, each contributing unique skills, tools, and domain perspectives to solve complex problems that exceed the cognitive capacity of a single monolithic agent.
+In a **multi-agent system**, several agents share work through messages or a common store. One agent could retrieve policy versions while another checks a conference exception. A coordinator compares the findings before answering.
 
-$$\text{Multi-Agent System} = \sum (\text{Specialized Agent}_i) + \text{Communication Protocol}$$
-
-### The primary driver: solving context explosion
-
-Why not simply build one all-powerful monolithic agent?
+### How multiple agents manage context
 
 The fundamental constraint is **context growth**. Irrelevant material can crowd out useful evidence. Context poisoning is a separate concern involving misleading or malicious content.
 
-As an agent works through a long-horizon task (e.g., investigating a production bug across multiple microservices), it accumulates thousands of tokens of noisy shell outputs, stack traces, AST dumps, and exploratory thoughts. In a monolithic agent, this creates four severe points of failure:
+Long tasks accumulate search results, logs and partial conclusions. Four common failure modes are worth measuring.
 
-1. **Attention dilution ("lost in the middle")**: Transformer attention degrades across bloated contexts. The model loses track of earlier system instructions, edge cases, and safety bounds.
-2. **Tool selection degradation**: Presenting an LLM with 50+ tool schemas simultaneously causes tool hallucination, misformatted parameters, and invalid selections.
+1. **Missed evidence.** An exception buried in the middle of a long input can be overlooked. Test the same task with the relevant passage in different positions. [Lost in the Middle](https://arxiv.org/abs/2307.03172)
+2. **Tool selection errors.** Similar descriptions can make it difficult to choose between tools. Compare selection accuracy on representative tasks as you change the available tools. There is no universal count at which selection fails.
 3. **Growing input usage and latency**: Long histories add input tokens to later calls. In an illustrative run with uncached history growing by 1,000 tokens per call, ten calls send 55,000 cumulative history tokens, while twenty send 210,000. That sum grows quadratically with call count under these assumptions, not exponentially. Actual billing and latency depend on caching, context selection, model, and provider.
 4. **Context pollution**: Errors or speculative false hypotheses generated on turn 3 persist in context on turn 20, biasing the model into circular reasoning loops.
 
 **How separate agents can limit context growth**:
 
-- **Context isolation**: Each specialized sub-agent operates within its own small, pristine context window containing only the tools, skills, and system prompts relevant to its narrow mandate.
+- **Context isolation**: Give each worker the task, evidence and permissions it needs. The supervisor can keep the full tool transcripts outside its own context.
 - **Context distillation**: When a sub-agent completes its subtask, it returns only a concise, high-level summary or final artifact (such as a unified diff or verified conclusion) back to the parent agent. The parent can avoid loading detailed intermediate output, while retaining references to evidence for later inspection.
 
-```
-Monolithic Agent Context (Bloated & Poisoned):
-[System Prompt] + [50 Tools] + [Turn 1 Tool Output (4k tokens)] + [Turn 2 Log Dump (15k tokens)] ... -> 120k tokens
-
-MAS Context Isolation:
-Supervisor Context: [Goal] + [Task Decomposition] + [Worker 1 Distilled Summary (200 tokens)] -> 2k tokens
-  ├── Worker 1 Context (Isolated): [Filesystem Tools] + [Local Search] -> Complete -> Returns 200 tokens
-  └── Worker 2 Context (Isolated): [Testing Tools] + [Run Test Suite] -> Complete -> Returns 150 tokens
-```
+For example, the policy worker can return the hotel limit and a reference to TR-6. The conference worker can return the exception and the approval it requires. The supervisor needs both passages to explain why a limit applies, but can leave the search logs with the workers.
 
 ### The engineering trade-offs of MAS
 
-While separate contexts can reduce irrelevant material, it introduces significant engineering complexity:
+A smaller supervisor context can cost more overall. If two workers each read the same 8,000-token policy, they process 16,000 input tokens before any coordinator calls. Compare total tokens, elapsed time and answer quality against a single agent on the same cases. Parallel work may reduce waiting time even when it costs more.
 
 - **Coordination overhead**: Building reliable inter-agent message formats, serialization schemas, and communication channels.
 - **Compounding latency**: Sequential agent handoffs introduce multiple separate LLM round trips, multiplying wall-clock response times.
@@ -574,13 +549,13 @@ While individual agents execute bounded loops, the orchestrator sits outside the
 // Architectural skeleton of a multi-agent orchestrator
 class Orchestrator {
   private registry: Map<string, SpecializedAgent> = new Map()
-  private sharedContext: Map<string, unknown> = new Map()
 
   registerAgent(role: string, agent: SpecializedAgent) {
     this.registry.set(role, agent)
   }
 
   async executeMission(goal: string): Promise<MissionResult> {
+    const sharedContext = new Map<string, unknown>()
     const planner = this.registry.get('planner')!
     const plan = await planner.execute({ goal })
 
@@ -590,14 +565,14 @@ class Orchestrator {
 
       const stepResult = await worker.execute({
         task: step.description,
-        context: this.sharedContext.get(step.dependsOn),
+        context: sharedContext.get(step.dependsOn),
       })
 
-      this.sharedContext.set(step.id, stepResult)
+      sharedContext.set(step.id, stepResult)
     }
 
     const synthesizer = this.registry.get('synthesizer')!
-    return synthesizer.execute({ history: Array.from(this.sharedContext.entries()) })
+    return synthesizer.execute({ history: Array.from(sharedContext.entries()) })
   }
 }
 ```
@@ -610,7 +585,11 @@ Use an orchestrator when coordination needs to outlive a single call or span ind
 - Asynchronous task queues with checkpointing, pause, or resume requirements
 - Human-in-the-loop approvals interrupting long-running agent operations
 
----
+### Human approval and resumption
+
+Suppose the travel assistant can submit expenses. Before submission, save a pending action with its exact amount, currency, recipient, policy version and an expiry. Show those details to the approver and pause the run. A person approving a €180 expense has authorized that specific transaction.
+
+On resume, check who approved it, whether they still have authority and whether the payload has changed. If the amount changed, request fresh approval. Record the submission result against the original action ID so resuming after a crash does not create a second expense.
 
 # Runtime controls
 
@@ -620,9 +599,7 @@ The runtime harness hosts execution. Hooks give application code a place to run 
 
 ### What are hooks?
 
-**Hooks** are deterministic, lifecycle interception points that allow host applications to inject custom logic before, during, or after key agent events.
-
-An LLM is inherently probabilistic, non-deterministic, and black-box. **Hooks provide the deterministic software boundaries** required to observe, inspect, mutate, or abort agent operations. Similar to Git hooks, Webhooks, or React lifecycle methods, agent hooks give software engineers application-defined interception points. Enforcement depends on which operations pass through those points.
+A **hook** is a callback that a runtime invokes at a defined event. A hook can log a request, reject it or transform its inputs if the runtime supports that contract. Its behavior depends on the code it calls. An enforcement hook only covers operations that pass through it.
 
 <SketchDiagram
   src="/static/images/ai-concepts/lifecycle-hooks.svg"
@@ -645,44 +622,41 @@ Modern agent frameworks (such as AI SDK, LangChain, or custom enterprise runtime
 | `onAgentSpawn`    | Sub-agent or worker is initialized      | Allocating sandbox containers, inheriting parent budgets          |
 | `onError`         | Tool failure or model timeout occurs    | Retry scheduling, fallback model invocation, error reporting      |
 
-### Code implementation: a lifecycle hook registry
+### A per-run tool budget
 
-```typescript
-// Concrete implementation of an agent lifecycle hook registry
-type HookFn<T> = (context: T) => Promise<T | void>
+This TypeScript example creates a dispatcher for one run. Before hooks can reject a call by throwing. After hooks observe successful results. A rejected request consumes no budget, while an attempted lookup that fails still counts. The host supplies the trusted lookup function.
 
-class AgentHookRegistry {
-  private beforeToolCallHooks: HookFn<{ toolName: string; args: any }>[] = []
-  private afterToolCallHooks: HookFn<{ toolName: string; result: any }>[] = []
+```ts
+type Lookup = (city: string) => Promise<string>
 
-  onBeforeToolCall(fn: HookFn<{ toolName: string; args: any }>) {
-    this.beforeToolCallHooks.push(fn)
-  }
+function createDispatcher(lookup: Lookup, limit: number) {
+  let remaining = limit
+  const before: Array<(city: string) => void> = []
+  const after: Array<(result: string) => void> = []
 
-  async triggerBeforeToolCall(toolCall: { toolName: string; args: any }) {
-    for (const hook of this.beforeToolCallHooks) {
-      await hook(toolCall)
-    }
+  return {
+    before,
+    after,
+    async run(city: string) {
+      for (const check of before) check(city)
+      if (remaining <= 0) throw new Error('Lookup budget exhausted')
+      remaining--
+      const result = await lookup(city)
+      for (const observe of after) observe(result)
+      return result
+    },
   }
 }
 
-// Registering hooks for security, governance, and logging
-const hooks = new AgentHookRegistry()
-
-// 1. Narrow capability authorization (illustrative policy).
-// The dispatcher must also enforce this policy; a hook is not a process sandbox.
-hooks.onBeforeToolCall(async ({ toolName }) => {
-  const allowedTools = new Set(['read_parser_source', 'run_parser_checks'])
-  if (!allowedTools.has(toolName)) {
-    throw new Error('This task does not authorize that capability.')
-  }
+const dispatcher = createDispatcher(async () => 'TR-6: EUR 180 per night', 2)
+dispatcher.before.push((city) => {
+  if (city !== 'Paris') throw new Error('Only Paris is available in this fixture')
 })
-
-// 2. Budget and telemetry hook
-hooks.onBeforeToolCall(async ({ toolName }) => {
-  console.log(`[Telemetry] Agent invoking tool: ${toolName}`)
-})
+dispatcher.after.push(() => console.log('Policy lookup complete'))
+await dispatcher.run('Paris')
 ```
+
+In a distributed runtime, reserve budget atomically in shared storage. Keep telemetry failure separate from the outcome of a completed write so a logging error does not cause another submission.
 
 ### When to use hooks
 
@@ -705,7 +679,7 @@ Guardrails can reject specific invalid requests or reduce the chance of unsafe o
 
 ### Why prompts are not guardrails
 
-A pervasive architectural anti-pattern in AI engineering is relying on system prompts as security controls:
+A common mistake is to rely on a system prompt as the only control over an action.
 
 > _"You are a helpful assistant. You must NEVER run destructive shell commands, and you must NEVER reveal internal customer database records."_
 
@@ -713,14 +687,14 @@ A pervasive architectural anti-pattern in AI engineering is relying on system pr
 
 1. **Vulnerability to prompt injection**: Indirect prompt injections hidden inside external data (e.g., a malicious comment in a GitHub issue, text scraped from a webpage, or a row in a customer database) can instruct the model to ignore previous system instructions.
 2. **Probabilistic execution**: LLMs are statistical token predictors, not deterministic logic engines. As a hypothetical calculation, a 1% violation probability per operation gives an expected 10 violations over 1,000 operations; the actual count is uncertain, and this is not a measured model rate. In enterprise software, a 1% failure rate for unauthorized data deletion is intolerable.
-3. **Context dilution**: As conversation history grows into tens of thousands of tokens, system prompt instructions placed at the beginning suffer from attention degradation.
-4. **Zero physical enforcement**: A prompt instruction cannot revoke a database user's `DROP` privileges, kill a runaway bash process, or isolate a socket connection.
+3. **Context dilution**: Important constraints can be overlooked in long inputs.
+4. **No permission enforcement**: A prompt cannot change database permissions or isolate a process.
 
-Real safety requires **deterministic code execution outside the model**.
+Enforce permissions in the application and in the services that execute requests.
 
 ### Implementing guardrails via hooks
 
-Because prompts cannot enforce safety, **guardrails are typically implemented directly inside lifecycle hooks**:
+Hooks are one place to apply checks. The runtime can also restrict which capabilities are available, and the underlying service can enforce its own authorization rules.
 
 <SketchDiagram
   src="/static/images/ai-concepts/guardrail-layers.svg"
@@ -763,16 +737,14 @@ In classic software engineering, a test harness is a collection of software and 
 
 In this article, a **runtime harness** is the software around a model that supplies context, dispatches tools, records state, and enforces execution limits. An **evaluation harness** runs tasks and checks outcomes under controlled conditions. A system may share infrastructure between them, but the terms describe different responsibilities.
 
-$$\text{Harness} = \text{Environment Provisioning} + \text{Context Scaffolding} + \text{Execution Sandbox} + \text{Evaluation Engine}$$
-
-If the agent is the driver and tools are the steering wheel and pedals, the **harness is the chassis, telemetry rig, and proving ground**. The agent focuses solely on reasoning and choosing actions; the harness is responsible for setting up the external reality the agent perceives, enforcing operational limits, and verifying whether the agent's work actually solved the problem.
+For the travel assistant, the runtime limits document access and records which policy was retrieved. An evaluation harness can replay the same question against a fixed set of documents and grade the answer. The live assistant can operate without running that benchmark on every request.
 
 ### Core capabilities of an AI harness
 
-An agent harness fulfills four core engineering functions:
+Across runtime and evaluation harnesses, four responsibilities recur.
 
 1. **Environment provisioning and sandboxing**:
-   - Spawns isolated, reproducible workspaces (e.g., ephemeral Docker containers, microVMs, git worktrees, or restricted local scratch directories).
+   - Prepare a clean workspace for each task. A Git worktree separates working files while sharing repository data. Use a separately configured container or VM when execution needs isolation.
    - Enforces filesystem read/write boundaries and network isolation policies to prevent runaway agents from corrupting host environments or exfiltrating data.
 
 2. **Context injection and prompt scaffolding**:
@@ -796,74 +768,29 @@ An agent harness fulfills four core engineering functions:
 
 ### The evaluation and runtime loop
 
-Below is a conceptual implementation of an evaluation and runtime harness running an agent against a sandboxed git repository and verifying the fix with automated tests:
+Consider an evaluation that asks a coding agent to fix a parser. The runner needs a reproducible starting commit, an execution boundary and a way to verify the exact patch it records. A [Git worktree](https://git-scm.com/docs/git-worktree) gives you another checkout. It leaves the process with its existing filesystem and network permissions.
 
-```typescript
-import { execSync } from 'child_process'
-import { runAgent } from './agent'
+Here is the contract for a runner that already provides isolated environments. The agent and verifier run separately so the verifier can use a trusted test suite and start from the original commit.
 
-interface HarnessConfig {
-  taskPrompt: string
-  repoPath: string
-  testCommand: string
-  maxTurns: number
-  tokenBudget: number
-}
-
-interface BenchmarkResult {
-  passed: boolean
-  totalTurns: number
-  tokensUsed: number
-  patch: string
-  logs: string[]
-}
-
-async function runInHarness(config: HarnessConfig): Promise<BenchmarkResult> {
-  // 1. Provision isolated git worktree
-  const worktreePath = `/tmp/agent-worktrees/${Date.now()}`
-  execSync(`git worktree add ${worktreePath} HEAD`, { cwd: config.repoPath })
-
-  const telemetry = { tokens: 0, turns: 0, logs: [] as string[] }
-
-  try {
-    // 2. Inject context and run agent within execution sandbox
-    const agentResult = await runAgent({
-      goal: config.taskPrompt,
-      cwd: worktreePath,
-      maxTurns: config.maxTurns,
-      tokenBudget: config.tokenBudget,
-      onStep: (step) => {
-        telemetry.turns++
-        telemetry.tokens += step.tokenUsage
-        telemetry.logs.push(`[Turn ${telemetry.turns}] ${step.summary}`)
-      },
-    })
-
-    // 3. Extract generated patch
-    const patch = execSync('git diff', { cwd: worktreePath }).toString()
-
-    // 4. Run deterministic verification suite
-    let passed = false
-    try {
-      execSync(config.testCommand, { cwd: worktreePath, stdio: 'pipe' })
-      passed = true
-    } catch {
-      passed = false
-    }
-
-    return {
-      passed,
-      totalTurns: telemetry.turns,
-      tokensUsed: telemetry.tokens,
-      patch,
-      logs: telemetry.logs,
-    }
-  } finally {
-    // Teardown worktree and sandbox
-    execSync(`git worktree remove --force ${worktreePath}`, { cwd: config.repoPath })
-  }
-}
+```text
+base = resolve the task's pinned commit
+workspace = provision restricted environment from base
+try:
+    run agent in workspace with deadline, turn limit and token budget
+    stop agent and freeze workspace writes
+    stage tracked changes and permitted new files in the disposable checkout
+    export the staged binary diff against base
+    reject changes outside the agreed scope
+    apply that patch to a fresh checkout of base in a separate verifier
+    run the trusted checks there with a timeout
+    record the patch, verdict, test output and resource use
+finally:
+    release all environments, including after timeouts or setup failures
 ```
+
+A plain `git diff` compares working files to the index. It misses staged edits and untracked files. In a disposable checkout, stage the allowed paths with `git add -A -- <paths>`, then capture `git diff --cached --binary <base> -- <paths>`. Comparing with the pinned base also captures changes the agent committed. Exclude generated files and secrets from the allowed paths. [Git diff reference](https://git-scm.com/docs/git-diff)
+
+If a new helper file is missing from the patch, tests in the agent’s original workspace might still pass. Replaying the patch in the verifier catches that mistake. Record an environment failure separately from a failing assertion so a broken test runner does not look like a model regression.
 
 ### When to use a harness
 

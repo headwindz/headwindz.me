@@ -4,14 +4,15 @@ import siteMetadata from '@/data/siteMetadata'
 import { formatDate } from 'pliny/utils/formatDate'
 import NewsletterForm from 'pliny/ui/NewsletterForm'
 import { MDXLayoutRenderer } from 'pliny/mdx-components'
-import { allCoreContent, coreContent, sortPosts } from 'pliny/utils/contentlayer'
-import { allAuthors, allBlogs } from 'contentlayer/generated'
+import { coreContent } from 'pliny/utils/contentlayer'
+import { currentPosts } from 'lib/blog'
+import { allAuthors } from 'contentlayer/generated'
 import AuthorLayout from '@/layouts/AuthorLayout'
 import { ArrowUpRight } from 'lucide-react'
 
 export default function Page() {
   const author = allAuthors.find((entry) => entry.slug === 'default')!
-  const featuredPosts = allCoreContent(sortPosts(allBlogs)).filter((post) => post.featured)
+  const featuredPosts = currentPosts.filter((post) => post.featured)
   return (
     <>
       <AuthorLayout content={coreContent(author)}>

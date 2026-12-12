@@ -6,6 +6,9 @@ import headerNavLinks from '@/data/headerNavLinks'
 
 export default function DesktopNav() {
   const pathname = usePathname()
+  const activeLink =
+    headerNavLinks.find((link) => pathname === link.href) ??
+    headerNavLinks.find((link) => pathname.startsWith(`${link.href}/`))
   return (
     <nav
       aria-label="Main navigation"
@@ -14,7 +17,7 @@ export default function DesktopNav() {
       {headerNavLinks
         .filter((link) => link.href !== '/')
         .map((link) => {
-          const active = pathname === link.href || pathname.startsWith(`${link.href}/`)
+          const active = activeLink === link
           return (
             <Link key={link.href} href={link.href} aria-current={active ? 'page' : undefined}>
               {link.label}
