@@ -1,0 +1,8 @@
+allowBuilds:
+  '@tailwindcss/oxide': set this to true or false
+  contentlayer2: set this to true or false
+  esbuild: set this to true or false
+  node-pty: set this to true or false
+  protobufjs: set this to true or false
+  sharp: set this to true or false
+  unrs-resolver: set this to true or false
