@@ -83,6 +83,11 @@ module.exports = () => {
     async redirects() {
       return [
         {
+          source: '/blog/ai-concepts-from-llms-to-multi-agent-systems',
+          destination: '/blog/essential-ai-agent-glossary',
+          permanent: true,
+        },
+        {
           source: '/ai-resources/tutorials/did-retrieval-help',
           destination: '/ai-resources/map?topic=retrieval',
           permanent: true,
