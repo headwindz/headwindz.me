@@ -1,4 +1,4 @@
-import Link from '@/components/Link'
+import PostPreviewList from '@/components/PostPreviewList'
 import { genPageMetadata } from 'app/seo'
 import { archivedPosts } from 'lib/blog'
 
@@ -22,25 +22,7 @@ export default function ArchivePage() {
           className="grid gap-3 border-t border-(--journal-rule) py-5 sm:grid-cols-[7rem_1fr]"
         >
           <h2 className="font-serif text-3xl">{year}</h2>
-          <ul className="space-y-6">
-            {posts.map(({ path, date, title, summary }) => (
-              <li key={path}>
-                <time dateTime={date} className="text-sm text-(--journal-muted)">
-                  {new Date(date).toLocaleDateString('en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                    timeZone: 'UTC',
-                  })}
-                </time>
-                <h3 className="archive-post-title">
-                  <Link href={`/${path}`} className="hover:underline">
-                    {title}
-                  </Link>
-                </h3>
-                <p className="mt-1 text-(--journal-muted)">{summary}</p>
-              </li>
-            ))}
-          </ul>
+          <PostPreviewList posts={posts} heading="h3" />
         </section>
       ))}
     </div>
