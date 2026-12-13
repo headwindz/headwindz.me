@@ -25,9 +25,9 @@ Many language models use a Transformer decoder. Some use dense layers, while mix
 
 Crucially, an LLM is **passive, stateless, and computationally bounded**:
 
-- **Passive**: An LLM executes only when invoked. It does not initiate actions, maintain background processes, or wake itself up.
-- **Stateless**: The model has no memory across API requests. The next inference needs relevant context supplied by the surrounding application. An API may retain conversation state or cached inputs, but those are service/runtime features rather than durable memory in the model weights.
-- **Computationally bounded**: A model performs computation during inference, but it does not independently execute application code or retrieve external state. The host must supply tools and return their observations.
+- **Passive**: An LLM executes only when `invoked`. It does not initiate actions, maintain background processes, or wake itself up.
+- **Stateless**: The model has no memory across API requests. The next inference needs relevant context supplied by the surrounding application. An API may retain conversation state or cached inputs, but those are `service/runtime features` rather than durable memory in the model weights.
+- **Computationally bounded**: A model performs computation during `inference`, but it does not independently execute application code or retrieve external state. The host must supply tools and return their observations.
 
 ```typescript
 // Minimal LLM invocation: pure text in, text out
@@ -47,7 +47,7 @@ Use a raw LLM when the task is self-contained, stateless, and strictly bounded t
 - Text summarization, sentiment analysis, and style transfer
 - Entity extraction from unstructured input into structured JSON schemas
 - Translation across human languages or code dialects
-- Single-turn reasoning or question answering over static, supplied text
+- `Single-turn reasoning` or question answering over static, supplied text
 
 ---
 
@@ -55,12 +55,12 @@ Use a raw LLM when the task is self-contained, stateless, and strictly bounded t
 
 ### What is a workflow?
 
-A **workflow** follows application-defined control flow, such as a pipeline or state machine. Its steps can call models, branch on results, or retry. Code constrains the possible paths. Outputs, latency, and cost can still vary with the steps each run takes.
+A **workflow** follows application-defined control flow, such as a `pipeline` or `state machine`. Its steps can call models, branch on results, or retry. Code constrains the possible paths. Outputs, latency, and cost can still vary with the steps each run takes.
 
 | Dimension          | Workflow                                  | Autonomous agent                    |
 | :----------------- | :---------------------------------------- | :---------------------------------- |
-| **Control flow**   | Application-defined graph / state machine | Model-driven ReAct loop             |
-| **Determinism**    | Defined control paths; outputs may vary   | Low (variable path each run)        |
+| **Control flow**   | Application-defined graph / state machine | Model-driven `ReAct` loop           |
+| **Determinism**    | Defined control paths. Outputs may vary   | Low (variable path each run)        |
 | **Latency & cost** | Bounded by configured steps and limits    | Varies with actions and loop limits |
 | **Flexibility**    | Rigid, handles expected paths             | Emergent, solves novel paths        |
 | **Failure mode**   | Step errors or incorrect model output     | Model hallucination / infinite loop |
@@ -87,9 +87,9 @@ Use workflows for high-volume, mission-critical business processes with strict c
 
 ### What are tools?
 
-**Tools** expose capabilities through interfaces the model can request, commonly a name, description, and input schema. A tool may perform deterministic arithmetic, query changing external state, or call another model. Its interface does not make its output deterministic.
+**Tools** expose capabilities through interfaces the model can request, commonly a name, description, and input schema. A tool may perform deterministic arithmetic, query changing external state, or `call another model`. Its interface does not make its output deterministic.
 
-A tool call is a request. The runtime checks the arguments and the caller’s permission before executing it. Here is a shortened, illustrative exchange for a fictional travel policy. The ID lets the runtime pair a result with its request even if several calls are outstanding.
+A tool call is a request. The `runtime` checks the arguments and `the caller’s permission` before executing it. Here is a shortened, illustrative exchange for a fictional travel policy. The ID lets the runtime pair a result with its request even if several calls are outstanding.
 
 ```json
 [
@@ -118,9 +118,17 @@ A tool call is a request. The runtime checks the arguments and the caller’s pe
 
 The first inference ends with a tool request. The application parses the arguments, performs the lookup and appends the result. A second inference can now answer the question. Different providers use different message formats. [Function calling](https://platform.openai.com/docs/guides/function-calling)
 
+### Do tool definitions belong in the system prompt?
+
+You can pass `tools` alone. Put the purpose of each tool in its description and the arguments it accepts in its input schema. Use system instructions for rules that apply across calls, such as “Ask for the travel month if it’s missing. Always check the current policy before quoting a limit.”
+
+For example, when you pass `tools: { lookup_lodging }` to the [Vercel AI SDK](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling), the provider adapter sends the name, description and schema in the provider’s tool format. The JavaScript `execute` function stays in your application. If the model requests the tool, the SDK validates the input and by default runs the supplied handler. Without a handler, your code can handle the request separately.
+
+Making the tool available leaves the model free to skip it. If every quote requires a fresh lookup, run that lookup in your workflow before generating the quote. Enforce access checks in the service that reads the policy.
+
 ### Structured outputs and tool calls
 
-If the next step is to populate an expense form, ask for a **structured output** with fields such as `policyId`, `currency` and `nightlyLimit`. A tool call asks the application to do something. A structured response gives the application a result it can parse. Both can use a schema. A valid number can still come from an expired policy, so check the effective date and source separately.
+If the next step is to populate an expense form, ask for a **structured output** with fields such as `policyId`, `currency` and `nightlyLimit`. A tool call asks the application to do something. A structured response gives the application a result it can parse. Both can use a `schema`. A valid number can still come from an expired policy, so check the effective date and source separately.
 
 ### Capabilities unlocked by tools
 
@@ -128,7 +136,7 @@ If the next step is to populate an expense form, ask for a **structured output**
 - **Deterministic computation**: Delegate math, cryptographic hashing, or sorting to a native runtime instead of relying on token approximation.
 - **State mutation**: Write files, deploy cloud infrastructure, issue GitHub pull requests, or send transactional alerts.
 
-This [AI SDK 5 tool](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling) uses a fixed fixture so you can try it without a service account. A production lookup would scope the query to the signed-in employee and check the policy dates.
+This [AI SDK](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling) uses a fixed fixture so you can try it without a service account. A production lookup would scope the query to the signed-in employee and check the policy dates.
 
 ```ts
 import { tool } from 'ai'
@@ -189,7 +197,13 @@ When the next call would exceed its context budget, the runtime can replace olde
 
 A useful checkpoint records the user’s question, policy ID, effective dates, unresolved exceptions and a link to the passage. If the traveler later mentions a conference, reload that passage. Store approval decisions and completed transactions separately so a summary cannot silently change them.
 
-### Retrieval-augmented generation (RAG)
+### Rewinding to a checkpoint
+
+Compaction keeps the conversation moving forward. A rewind lets you revisit an earlier decision. Suppose the assistant looked up Paris, France, and the traveler meant Paris, Texas. Resume from the checkpoint before the lookup, correct the location and run the lookup again. Keep the original branch if you need to compare the two answers.
+
+A checkpoint restores only the state it captured. [LangGraph’s time travel](https://docs.langchain.com/oss/python/langgraph/use-time-travel), for example, can run later API calls again. If the first branch already submitted an expense, check its transaction ID before retrying. Rewinding the conversation leaves the expense on file.
+
+### Retrieval-augmented generation (`RAG`)
 
 **Retrieval-augmented generation** looks up relevant information in an external collection and supplies it to the model as evidence for an answer. A typical vector-based pipeline works in three steps. [Original RAG paper](https://arxiv.org/abs/2005.11401)
 
@@ -199,9 +213,19 @@ A useful checkpoint records the user’s question, policy ID, effective dates, u
 
 A question about whether the company pays for hotel stays might retrieve a passage headed “Lodging reimbursement.” Chunk boundaries matter here. If the exception sits in the next chunk, retrieving only the first can produce an incomplete answer. RAG implements the **select** strategy and can retrieve from a document collection or from long-term memory.
 
+### Agentic RAG and when to retrieve
+
+In [agentic RAG](https://docs.langchain.com/oss/python/deepagents/retrieval), the agent can decide whether to search, how to phrase the query and whether the results answer the question. Consider three turns in the same conversation.
+
+- **“What’s the Paris limit in June?”** Retrieve the policy for that location and date. If every answer must cite a current policy, make retrieval a required workflow step.
+- **“What’s that for three nights?”** If the verified €180 nightly rate still applies, calculate €540 from the evidence already in context.
+- **“What if I stay at the conference hotel?”** Check whether the passage covers exceptions. If it points to a separate list, look up the hotel there before answering.
+
+Limit the number of searches. If the hotel’s eligibility is still unclear, say what’s missing and ask for the event or hotel name.
+
 # Agents and their capabilities
 
-An agent uses tools and context to decide what to do next. MCP connects agents to external capabilities, skills supply task-specific instructions, and plugins can package those pieces for installation.
+An agent uses tools and context to decide what to do next. [MCP](#6-model-context-protocol-mcp) connects agents to external capabilities, `skills` supply task-specific instructions, and `plugins` can package those pieces for installation.
 
 ## 5. Autonomous agents
 
@@ -221,7 +245,7 @@ For example, a travel assistant might look up the Paris hotel limit, notice that
 
 On each iteration, the runtime assembles the current task context and calls the model. The model can propose a tool call or return a result. When the runtime executes a tool, it records the outcome, including errors, so the next model call can use that feedback. The runtime ends the loop when the task meets its completion criteria or an execution limit is reached.
 
-### The ReAct pattern: think, plan, act, observe
+### The `ReAct` pattern: think, plan, act, observe
 
 **ReAct** interleaves reasoning, actions, and observations. Each observation can change the next action. In the diagram, “Plan” means choosing the next action for the current iteration. [ReAct paper](https://arxiv.org/abs/2210.03629)
 
@@ -281,7 +305,7 @@ Use agents when the solution path cannot be statically predicted at compile-time
 
 The **Model Context Protocol (MCP)** is an open standard designed to solve the $N \times M$ integration problem between AI clients (LLMs, IDEs, desktop agents) and external data sources or tools (databases, issue trackers, local filesystems).
 
-The host application connects to servers through MCP clients. MCP defines how clients and servers exchange messages using JSON-RPC 2.0.
+The host application connects to servers through MCP clients. MCP defines how clients and servers exchange messages using JSON-RPC 2.0. The host manages connections and decides which capabilities each client can access. [MCP architecture and host responsibilities](https://modelcontextprotocol.io/specification/2025-11-25/architecture)
 
 <SketchDiagram
   src="/static/images/ai-concepts/mcp-architecture.svg"
@@ -298,7 +322,7 @@ With MCP, both hosts can connect to the same compatible issue-tracker server. Th
 
 ### How MCP relates to tools
 
-A common point of confusion is the distinction between a **tool** and **MCP**.
+A common point of confusion is the distinction between a `tool` and `MCP`.
 
 An MCP server can expose tools, resources, and prompts through a negotiated protocol. A separate process is common, but process placement is an implementation choice:
 
@@ -370,11 +394,11 @@ The host still decides which results to send to a model. A local server can read
 
 ### What is a skill?
 
-A **skill** is a packaged, reusable unit of procedural knowledge, domain conventions, and specialized instructions that teaches an agent _how_ to accomplish a specific class of tasks effectively.
+A `skill` is a packaged, reusable unit of procedural knowledge, domain conventions, and specialized instructions that teaches an agent _how_ to accomplish a specific class of tasks effectively.
 
 While a raw tool answers _"what can I execute?"_ (e.g., `git_commit`, `run_command`), a skill answers _"how should I behave to achieve this standard?"_ (e.g., how to write an idiomatic commit message, which architectural boundaries to respect, or which edge cases to verify).
 
-Skills are typically defined as Markdown or declarative config files (such as `SKILL.md` in Claude or Codex, or semantic skills in Microsoft Semantic Kernel) containing:
+Skills are typically defined as Markdown or declarative config files (such as `SKILL.md` in Claude or Codex) containing:
 
 - Domain prompt directives and reasoning steps
 - Pre-execution validation checklists
@@ -383,7 +407,7 @@ Skills are typically defined as Markdown or declarative config files (such as `S
 
 ### Progressive disclosure: keeping context lean
 
-A useful loading strategy for skills is **progressive disclosure**: load the description first, then the instructions and references when relevant. Specific loading behavior depends on the host.
+A useful loading strategy for skills is `progressive disclosure`: load the description first, then the instructions and references when relevant. Specific loading behavior depends on the host.
 
 Loading dozens of full playbooks on every turn leaves less room for evidence. A short catalog lets the host select the relevant instructions when it identifies a task.
 
@@ -401,7 +425,7 @@ Progressive disclosure solves this by loading skills in three progressive tiers:
 2. **Tier 2: On-demand activation (full instructions)**:
    When the agent receives a task that matches the skill's description (or when explicitly invoked by the user or an orchestrator), the host runtime reads the full `SKILL.md` body and appends it to the active context window.
 3. **Tier 3: Lazy sub-resource evaluation (deep references)**:
-   Complex skills often link to supporting documents, validation scripts, or schemas. These remain on disk and are only read into context if the specific subtask demands them.
+   Complex skills often link to supporting documents, validation scripts, or schemas. `These remain on disk and are only read into context if the specific subtask demands them.`
 
 ```markdown
 ---
@@ -419,6 +443,14 @@ When auditing code:
 4. Categorize all findings by CVSS severity score (Critical, High, Medium, Low).
 ```
 
+### Skills vs. MCP
+
+A skill describes how to review a pull request. MCP gives a host a standard way to discover and call a tool that reads the diff. A skill can use that tool or tell the agent to run a command.
+
+**Can a skill and a CLI replace MCP?** For a local review, yes. If the agent has shell access and the GitHub CLI is installed and authenticated, the skill can tell it to run `gh pr diff 42`, inspect the changed tests and report findings by file. The CLI handles the GitHub request.
+
+If a browser assistant and an IDE both need the same review capability, a shared MCP server can expose a narrow `get_diff` tool to both hosts. Neither needs a local shell. The review criteria can stay in the skill either way.
+
 ### When to use skills
 
 Use skills to institutionalize organizational playbooks and keep agent behavior consistent across projects:
@@ -433,27 +465,17 @@ Use skills to institutionalize organizational playbooks and keep agent behavior 
 
 ### What is a plugin?
 
-A **plugin** is a self-contained distribution and packaging mechanism that bundles tools, skills, assets, and authentication configurations into a single installable unit.
-
-The manifest below is illustrative. Each host defines its own format. A GitHub plugin might package:
-
-- 12 individual API tools (`create_issue`, `merge_pr`, `fetch_diff`, etc.)
-- OAuth client configuration and references to credentials managed by the host
-- Two skills for reviewing pull requests and naming branches
+A **plugin** packages capabilities for installation in a particular host. Each host defines its own manifest format. Here is a minimal [Claude Code plugin manifest](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/code-review/.claude-plugin/plugin.json) for a fictional review plugin. Save it as `.claude-plugin/plugin.json` in the plugin directory.
 
 ```json
 {
   "name": "github-developer-pack",
   "version": "1.2.0",
-  "description": "Comprehensive GitHub integration for coding agents",
-  "tools": ["./tools/issues.js", "./tools/pull-requests.js"],
-  "skills": ["./skills/pr-review.md", "./skills/conflict-resolution.md"],
-  "auth": {
-    "type": "oauth2",
-    "scopes": ["repo", "workflow"]
-  }
+  "description": "Review pull requests with the GitHub CLI."
 }
 ```
+
+The manifest identifies the package. Put the review instructions in `skills/pr-review/SKILL.md` at the plugin root, alongside the `.claude-plugin` directory. Claude Code discovers the skill there. The user still needs an authenticated GitHub CLI for this example.
 
 ### When to use plugins
 
@@ -493,7 +515,7 @@ Long tasks accumulate search results, logs and partial conclusions. Four common 
 
 For example, the policy worker can return the hotel limit and a reference to TR-6. The conference worker can return the exception and the approval it requires. The supervisor needs both passages to explain why a limit applies, but can leave the search logs with the workers.
 
-### The engineering trade-offs of MAS
+### The engineering trade-offs of multi-agent system
 
 A smaller supervisor context can cost more overall. If two workers each read the same 8,000-token policy, they process 16,000 input tokens before any coordinator calls. Compare total tokens, elapsed time and answer quality against a single agent on the same cases. Parallel work may reduce waiting time even when it costs more.
 
@@ -583,13 +605,6 @@ Use an orchestrator when coordination needs to outlive a single call or span ind
 
 - Parallel work whose results must be collected before the next step
 - Asynchronous task queues with checkpointing, pause, or resume requirements
-- Human-in-the-loop approvals interrupting long-running agent operations
-
-### Human approval and resumption
-
-Suppose the travel assistant can submit expenses. Before submission, save a pending action with its exact amount, currency, recipient, policy version and an expiry. Show those details to the approver and pause the run. A person approving a €180 expense has authorized that specific transaction.
-
-On resume, check who approved it, whether they still have authority and whether the payload has changed. If the amount changed, request fresh approval. Record the submission result against the original action ID so resuming after a crash does not create a second expense.
 
 # Runtime controls
 
@@ -673,9 +688,9 @@ Hooks are the foundational layer for:
 
 ### What are guardrails?
 
-**Guardrails** are programmable safety mechanisms, validation rules, and policy layers that evaluate inputs, intermediate actions, and outputs to prevent AI systems from taking inappropriate, insecure, or out-of-bounds actions.
+`Guardrails` are `programmable` safety mechanisms, validation rules, and policy layers that evaluate inputs, intermediate actions, and outputs to prevent AI systems from taking inappropriate, insecure, or out-of-bounds actions.
 
-Guardrails can reject specific invalid requests or reduce the chance of unsafe outputs. Their guarantees depend on their implementation and coverage; a model-based judgment or pattern filter is not a sandbox.
+Guardrails can reject specific invalid requests or reduce the chance of unsafe outputs. Their guarantees depend on their implementation and coverage.
 
 ### Why prompts are not guardrails
 
@@ -686,7 +701,7 @@ A common mistake is to rely on a system prompt as the only control over an actio
 **Prompt-based safety is fundamentally unreliable in production**:
 
 1. **Vulnerability to prompt injection**: Indirect prompt injections hidden inside external data (e.g., a malicious comment in a GitHub issue, text scraped from a webpage, or a row in a customer database) can instruct the model to ignore previous system instructions.
-2. **Probabilistic execution**: LLMs are statistical token predictors, not deterministic logic engines. As a hypothetical calculation, a 1% violation probability per operation gives an expected 10 violations over 1,000 operations; the actual count is uncertain, and this is not a measured model rate. In enterprise software, a 1% failure rate for unauthorized data deletion is intolerable.
+2. **Probabilistic execution**: LLMs are statistical token predictors, not deterministic logic engines. As a hypothetical calculation, a 1% violation probability per operation gives an expected 10 violations over 1,000 operations. The actual count is uncertain, and this is not a measured model rate. In enterprise software, a 1% failure rate for unauthorized data deletion is intolerable.
 3. **Context dilution**: Important constraints can be overlooked in long inputs.
 4. **No permission enforcement**: A prompt cannot change database permissions or isolate a process.
 
@@ -717,7 +732,17 @@ Hooks are one place to apply checks. The runtime can also restrict which capabil
 
 The dispatcher should authorize a narrow capability, validate its arguments, and run it in an environment with the required filesystem and network restrictions. For example, `run_parser_checks` can map to a fixed command maintained by the application. A regular expression over arbitrary shell text cannot enforce the same boundary. Hook names in this article are illustrative, not a shared framework API.
 
-[MCP architecture and host responsibilities](https://modelcontextprotocol.io/specification/2025-11-25/architecture)
+### Human approval and resumption
+
+**The runtime pauses and resumes the run.** The LLM proposes a tool call, a person approves or rejects it, and the runtime enforces that decision. The model call that produced the request has already finished. No model needs to stay running while the person decides.
+
+Suppose the travel assistant requests `submit_expense` for €180. A guardrail in the runtime checks company policy and blocks the call pending a manager’s approval. A model response saying “approved” carries no authority.
+
+Before pausing, save the pending action under a unique ID. Show the manager the amount, currency, recipient, policy version and approval deadline. If the manager rejects the expense, return it for revision or end the run.
+
+When the manager approves, the runtime reloads the pending action and verifies the manager’s authority, the deadline and the saved details. If the amount changed from €180 to €200, it requests fresh approval. If all checks pass, it calls the expense service and can send the result to the LLM in a new request to draft a confirmation.
+
+To prevent duplicate submissions after a crash, pass the same action ID as an idempotency key on every retry if the expense service supports it. Otherwise, check the status of the original submission before retrying.
 
 ### When to use guardrails
 
@@ -733,9 +758,11 @@ Guardrails are non-negotiable in production:
 
 ### What is a harness?
 
+A useful shorthand for a tool-using agent is **Agent = LLM + runtime harness**. The LLM proposes the next action. The harness supplies the evidence, checks the request, runs permitted tools and returns their results to the model until the task ends.
+
 In classic software engineering, a test harness is a collection of software and test data configured to run a program unit under varying conditions while monitoring its behavior and outputs.
 
-In this article, a **runtime harness** is the software around a model that supplies context, dispatches tools, records state, and enforces execution limits. An **evaluation harness** runs tasks and checks outcomes under controlled conditions. A system may share infrastructure between them, but the terms describe different responsibilities.
+In this article, a `runtime harness` is the software around a model that supplies context, dispatches tools, records state, and enforces execution limits. An `evaluation harness` runs tasks and checks outcomes under controlled conditions. A system may share infrastructure between them, but the terms describe different responsibilities.
 
 For the travel assistant, the runtime limits document access and records which policy was retrieved. An evaluation harness can replay the same question against a fixed set of documents and grade the answer. The live assistant can operate without running that benchmark on every request.
 
@@ -766,41 +793,6 @@ Across runtime and evaluation harnesses, four responsibilities recur.
   height={697}
 />
 
-### The evaluation and runtime loop
-
-Consider an evaluation that asks a coding agent to fix a parser. The runner needs a reproducible starting commit, an execution boundary and a way to verify the exact patch it records. A [Git worktree](https://git-scm.com/docs/git-worktree) gives you another checkout. It leaves the process with its existing filesystem and network permissions.
-
-Here is the contract for a runner that already provides isolated environments. The agent and verifier run separately so the verifier can use a trusted test suite and start from the original commit.
-
-```text
-base = resolve the task's pinned commit
-workspace = provision restricted environment from base
-try:
-    run agent in workspace with deadline, turn limit and token budget
-    stop agent and freeze workspace writes
-    stage tracked changes and permitted new files in the disposable checkout
-    export the staged binary diff against base
-    reject changes outside the agreed scope
-    apply that patch to a fresh checkout of base in a separate verifier
-    run the trusted checks there with a timeout
-    record the patch, verdict, test output and resource use
-finally:
-    release all environments, including after timeouts or setup failures
-```
-
-A plain `git diff` compares working files to the index. It misses staged edits and untracked files. In a disposable checkout, stage the allowed paths with `git add -A -- <paths>`, then capture `git diff --cached --binary <base> -- <paths>`. Comparing with the pinned base also captures changes the agent committed. Exclude generated files and secrets from the allowed paths. [Git diff reference](https://git-scm.com/docs/git-diff)
-
-If a new helper file is missing from the patch, tests in the agent’s original workspace might still pass. Replaying the patch in the verifier catches that mistake. Record an environment failure separately from a failing assertion so a broken test runner does not look like a model regression.
-
-### When to use a harness
-
-A harness is essential in four primary engineering scenarios:
-
-- **Benchmarking and evaluation**: Measuring agent accuracy, tool-calling precision, and completion rates across standardized suites (e.g., SWE-bench, HumanEval, GAIA) or proprietary test sets.
-- **Safe agent execution**: Running developer coding agents (such as Codex, SWE-agent, or Claude Code) in contained environments where untrusted tool execution (shell commands, scripts) cannot damage host machines.
-- **CI/CD regression testing**: Testing prompt, model, or tool changes against a deterministic testbed before shipping agent updates to production.
-- **Trajectory collection for post-training**: Capturing complete, reproducible action trajectories and feedback loops for reinforcement learning (RLHF/RLAIF) or supervised fine-tuning.
-
 # Observing and evaluating behavior
 
 The runtime emits telemetry during execution. Observability uses that evidence to investigate behavior, and evaluations apply explicit criteria to outputs or recorded actions.
@@ -810,7 +802,7 @@ The runtime emits telemetry during execution. Observability uses that evidence t
 **Observability** is the ability to investigate how a system behaved using the telemetry it emits. In an AI system, a run may cross a retriever, several model calls, and a handoff between agents. The final answer shows what reached the user. Telemetry gives you evidence about the steps that produced it. [OpenTelemetry observability primer](https://opentelemetry.io/docs/concepts/observability-primer/)
 
 - **Traces** follow individual requests. A trace groups timed operations called **spans**, such as retrieving documents, invoking a model, calling a tool, or handing off to another agent. Propagate the trace context across those boundaries so the operations can be connected.
-- **Metrics** summarize behavior across runs. Track request latency, token usage, and tool error rates to spot changes after a deployment.
+- **Metrics** summarize behavior across runs. Track request `latency`, `token usage`, and `tool error rates` to spot changes after a deployment.
 - **Logs** record individual events with details, such as why a lookup timed out. Include the trace ID so you can find the event while inspecting the affected run.
 
 Suppose the travel-policy agent quotes an outdated reimbursement limit. The retrieval span can show which document versions were returned, and the model span can identify which versions were passed into the prompt. If only the archived policy reached the model, investigate the retrieval and context assembly steps. If the current policy was present, inspect which passage the answer cited. Document IDs, version metadata, and timing can support that investigation without storing full prompts or policy text.
@@ -821,7 +813,7 @@ Suppose the travel-policy agent quotes an outdated reimbursement limit. The retr
 
 For the travel-policy agent, make an eval case with a question and a fixed document collection containing both the current policy and an archived version. An **outcome check** can compare the cited document ID, effective date, and reimbursement limit with expected values. A **trajectory check** can inspect the retrieval span to see whether the current policy was found. Keep trajectory checks focused on steps that matter to the task so the agent can succeed through more than one valid route.
 
-Use deterministic checks for values you can compare directly. For judgments such as whether a summary omits an important exception, define a rubric and use human review or an LLM judge whose scores you check against human judgments. When outputs vary between runs, repeat cases to see whether a failure is consistent.
+Use deterministic checks for values you can compare directly. For judgments such as whether a summary omits an important exception, define a rubric and use `human review` or an `LLM judge` whose scores you check against human judgments. When outputs vary between runs, repeat cases to see whether a failure is consistent.
 
 Before changing the prompt, model, or retriever, run the same versioned suite against the baseline and the candidate.
 
@@ -839,16 +831,16 @@ The same trace can serve both purposes. You can inspect its retrieval span to di
 
 # How the concepts connect: the unified architecture
 
-Understanding modern AI requires seeing how these pieces fit together in a compound system:
+Start at the top to see how the runtime organizes work. The middle zooms in on one agent. Follow the arrows around the loop to see what happens when the LLM requests a tool. If it gives a final answer instead, the loop ends.
 
 <SketchDiagram
   src="/static/images/ai-concepts/unified-architecture.svg"
-  alt="Inside the harness, hooks and guardrails govern orchestration, agent execution and capabilities. The orchestrator routes workflows or multiple agents. Agents use a ReAct loop, the LLM, skills and tools. Plugins supply skills and MCP integrations. Tools reach APIs, databases and files. Verification evaluates execution."
+  alt="An orchestrator coordinates workflows, single agents or multiple agents. Inside the runtime harness, context feeds the LLM, guardrails check proposed calls and tool results return to context. Plugins package skills and MCP integrations. Traces support observability and evals."
   width={800}
-  height={1070}
+  height={1200}
 />
 
-The diagram is one possible arrangement. A workflow can contain an agent step, a runtime can serve one agent without a separate orchestrator, and an evaluation harness can test either. Choose boundaries according to the task rather than implementing every box.
+A workflow can include an agent step, and several agents can each run their own loop. A single agent can run without a separate orchestrator. Plugins supply capabilities at installation time. Observability and evals help you inspect and test what happened across the whole run.
 
 # Conclusion
 

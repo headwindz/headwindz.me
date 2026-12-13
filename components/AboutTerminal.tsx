@@ -13,16 +13,17 @@ const illustrations: Record<View, string> = {
  | $ *              |
  '------------------'
    [_][_][_][_][_]`,
-  opensource: ` +-- Pull request --+
- | fork --> main    |
- | +++ add feature  |
- | [*] merge        |
- +------------------+`,
+  opensource: String.raw` .--- git log ------.
+ | *   main         |
+ | |\               |
+ | | o feature      |
+ | |/               |
+ '------------------'`,
   projects: ` +------------------+
  | o o o            |
  +------------------+
- | [web] [lib] [*]  |
- |  ===   ===   === |
+ | [web3] [ai] [*]  |
+ |  ====   ==  ===  |
  +------------------+`,
   connect: String.raw` .----------.
  |  hello*  |
@@ -101,7 +102,7 @@ export default function AboutTerminal({
         <pre
           aria-hidden="true"
           key={view}
-          className="shrink-0 font-mono text-[clamp(0.58rem,1.5vw,0.85rem)] leading-none text-[#c0df99] select-none max-[479px]:hidden"
+          className="shrink-0 font-mono text-[clamp(0.625rem,1.65vw,0.875rem)] leading-none text-[#c0df99] select-none max-[479px]:hidden"
         >
           {illustrations[view].split('*').map((part, index) => (
             <span key={index}>
@@ -130,16 +131,14 @@ export default function AboutTerminal({
           </button>
         ))}
       </nav>
-      <div className="px-8 py-6 font-sans text-[0.95rem] max-sm:px-4">
+      <div className="px-8 py-6 font-sans text-[0.95rem] max-sm:px-4 [&_.content-header>a[aria-hidden]]:hidden">
         <div className="terminal-section" hidden={view !== 'projects'}>
           {projects}
         </div>
-        <div className="max-w-[72ch]">
-          {children}
-          <div className="terminal-section" hidden={view !== 'connect'}>
-            <h2>Connect</h2>
-            {contactLinks}
-          </div>
+        {children}
+        <div className="terminal-section" hidden={view !== 'connect'}>
+          <h2>Connect</h2>
+          {contactLinks}
         </div>
       </div>
       <div className="border-t border-[#3d4a42] bg-[#1c2721] px-8 pt-4 pb-5 max-sm:p-4">

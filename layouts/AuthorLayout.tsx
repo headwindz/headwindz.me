@@ -37,7 +37,7 @@ export default function AuthorLayout({ children, content }: Props) {
           </>
         }
         contactLinks={
-          <ul className="w-fit !list-none !pl-0 [&_li]:empty:hidden">
+          <ul className="flex !list-none flex-wrap gap-x-6 !pl-0 [&_li]:empty:hidden">
             <li>
               <SocialIcon
                 label="GitHub"

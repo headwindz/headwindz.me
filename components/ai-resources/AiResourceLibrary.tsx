@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useRef } from 'react'
+import { Suspense, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { ArrowUpRight, ChevronDown, X } from 'lucide-react'
 import Link from '@/components/Link'
@@ -13,6 +13,51 @@ const categories = Object.keys(aiCategories) as AiCategory[]
 const populatedCategories = categories.filter((category) =>
   aiResources.some((resource) => resource.category === category)
 )
+
+function ResourceTags({
+  tags,
+  active,
+  onFilter,
+}: {
+  tags: readonly AiTopic[]
+  active: AiTopic | ''
+  onFilter: (tag: AiTopic | null) => void
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const limit = 3
+  const visible = expanded ? tags : tags.slice(0, limit)
+  const shown =
+    active && !visible.includes(active) && tags.includes(active)
+      ? [...visible.slice(0, limit - 1), active]
+      : visible
+
+  return (
+    <>
+      {shown.map((key) => (
+        <button
+          key={key}
+          type="button"
+          aria-label={`Filter by tag ${aiCategories[key]}`}
+          aria-pressed={active === key}
+          className="pointer-events-auto min-h-8 rounded-md border border-[var(--journal-rule)] px-2 text-left text-[var(--journal-muted)] hover:border-[var(--journal-muted)] hover:text-[var(--journal-accent)] aria-pressed:bg-[var(--notebook-note)] [@media(pointer:coarse)]:min-h-11"
+          onClick={() => onFilter(active === key ? null : key)}
+        >
+          {aiCategories[key]}
+        </button>
+      ))}
+      {tags.length > limit && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          className="pointer-events-auto min-h-8 rounded-md px-2 font-semibold text-[var(--journal-accent)] hover:bg-[var(--notebook-note)] [@media(pointer:coarse)]:min-h-11"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? 'Show less' : `+${tags.length - limit} more`}
+        </button>
+      )}
+    </>
+  )
+}
 
 function Library({ selected, tag = '' }: { selected: AiCategory | ''; tag?: AiTopic | '' }) {
   const resultsStatus = useRef<HTMLParagraphElement>(null)
@@ -127,18 +172,7 @@ function Library({ selected, tag = '' }: { selected: AiCategory | ''; tag?: AiTo
                               {format}
                             </span>
                           )}
-                          {tags.map((key) => (
-                            <button
-                              key={key}
-                              type="button"
-                              aria-label={`Filter by tag ${aiCategories[key]}`}
-                              aria-pressed={tag === key}
-                              className="pointer-events-auto min-h-8 rounded-md border border-[var(--journal-rule)] px-2 text-left text-[var(--journal-muted)] hover:border-[var(--journal-muted)] hover:text-[var(--journal-accent)] aria-pressed:bg-[var(--notebook-note)] [@media(pointer:coarse)]:min-h-11"
-                              onClick={() => filterByTag(tag === key ? null : key)}
-                            >
-                              {aiCategories[key]}
-                            </button>
-                          ))}
+                          <ResourceTags tags={tags} active={tag} onFilter={filterByTag} />
                         </div>
                       )}
                     </div>

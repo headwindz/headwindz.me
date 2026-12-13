@@ -22,6 +22,7 @@ export default function ArticleToc({ headings = [] }: { headings?: Heading[] }) 
     }
   }
   const menuButton = useRef<HTMLButtonElement>(null)
+  const indexRef = useRef<HTMLElement>(null)
   const navRef = useRef<HTMLElement>(null)
   const [expanded, setExpanded] = useState(false)
   const [percent, setPercent] = useState(0)
@@ -92,6 +93,19 @@ export default function ArticleToc({ headings = [] }: { headings?: Heading[] }) 
     if (row.bottom > bounds.bottom) nav.scrollTop += row.bottom - bounds.bottom
   }, [currentSection, expanded])
 
+  useEffect(() => {
+    if (!expanded) return
+
+    function dismissOutside(event: MouseEvent) {
+      if (event.target instanceof Node && !indexRef.current?.contains(event.target)) {
+        setExpanded(false)
+      }
+    }
+
+    document.addEventListener('click', dismissOutside, true)
+    return () => document.removeEventListener('click', dismissOutside, true)
+  }, [expanded])
+
   function dismissOnEscape(event: KeyboardEvent) {
     if (event.key !== 'Escape' || !expanded) return
     setExpanded(false)
@@ -117,6 +131,7 @@ export default function ArticleToc({ headings = [] }: { headings?: Heading[] }) 
 
   return (
     <aside
+      ref={indexRef}
       className={`article-index [position:sticky] top-8 min-w-0 [align-self:start] text-sm leading-[1.4] text-[var(--journal-muted)] max-[1023.01px]:top-0 max-[1023.01px]:z-[20] max-[1023.01px]:grid max-[1023.01px]:grid-cols-[auto_minmax(0,_9rem)] max-[1023.01px]:items-center max-[1023.01px]:justify-between max-[1023.01px]:gap-3 max-[1023.01px]:[border-radius:6px_9px_7px_10px] max-[1023.01px]:bg-[var(--journal-card)] max-[1023.01px]:[padding:0.2rem_0.75rem] max-[1023.01px]:[border:1px_solid_var(--journal-rule)] [&_:is(a,_button):focus-visible]:[outline:2px_solid_var(--journal-accent)] [&_:is(a,_button):focus-visible]:[outline-offset:-2px] [&_li_a]:grid [&_li_a]:grid-cols-[0.5rem_minmax(0,_1fr)] [&_li_a]:gap-2 [&_li_a]:rounded-[4px] [&_li_a]:[padding:0.35rem_0.4rem] [&_li_a]:[overflow-wrap:anywhere] max-[1023.01px]:[&_li_a]:min-h-11 max-[1023.01px]:[&_li_a]:[align-content:center] max-[1023.01px]:[&_li_a]:px-[0.65rem] [&_li_a::before]:mt-[0.3rem] [&_li_a::before]:h-2 [&_li_a::before]:w-2 [&_li_a::before]:[align-self:start] [&_li_a::before]:[content:''] [&_li_a::before]:[border-bottom:1px_solid_currentColor] [&_li_a::before]:[border-inline-start:1px_solid_currentColor] [&_li_a:hover]:text-[var(--journal-ink)] [&_li_a:hover]:underline [&_li_a[aria-current='location']]:bg-[var(--notebook-note)] [&_li_a[aria-current='location']]:text-[var(--journal-accent)] [&_nav]:[max-height:min(36rem,_calc(100dvh_-_8rem))] [&_nav]:overflow-auto [&_nav]:[padding:0.2rem_0.35rem_0.2rem_0] [&_nav]:[scrollbar-color:var(--journal-rule)_transparent] [&_nav]:[scrollbar-gutter:stable] max-[1023.01px]:[&_nav]:absolute max-[1023.01px]:[&_nav]:[inset:calc(100%_+_0.25rem)_-1px_auto] max-[1023.01px]:[&_nav]:hidden max-[1023.01px]:[&_nav]:[max-height:min(24rem,_55dvh)] max-[1023.01px]:[&_nav]:[border-radius:6px_9px_7px_10px] max-[1023.01px]:[&_nav]:bg-[var(--journal-card)] max-[1023.01px]:[&_nav]:p-[0.35rem] max-[1023.01px]:[&_nav]:[box-shadow:var(--notebook-shadow)] max-[1023.01px]:[&_nav]:[border:1px_solid_var(--journal-rule)] [&_ol_ol]:[padding-inline-start:1rem] ${sections.length ? '' : 'article-index-progress-only max-[1023.01px]:min-h-13 max-[1023.01px]:grid-cols-[minmax(0,_1fr)]'}`}
     >
       {sections.length > 0 && (
