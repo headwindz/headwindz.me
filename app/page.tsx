@@ -1,3 +1,4 @@
+import HotBadge from '@/components/HotBadge'
 import Link from '@/components/Link'
 import ArticlePreview from '@/components/ArticlePreview'
 import siteMetadata from '@/data/siteMetadata'
@@ -33,6 +34,7 @@ export default function Page() {
                   <div className="writing-copy-heading">
                     <div className="article-row-meta">
                       <time dateTime={post.date}>{formatDate(post.date, siteMetadata.locale)}</time>
+                      {post.hot && <HotBadge />}
                     </div>
                     <span className="writing-read-link" aria-hidden="true">
                       <ArrowUpRight size={20} />
@@ -43,7 +45,7 @@ export default function Page() {
                   </h3>
                   <p className="article-summary">{post.summary}</p>
                 </div>
-                <ArticlePreview post={post} />
+                <ArticlePreview slug={post.slug} />
               </article>
             </li>
           ))}

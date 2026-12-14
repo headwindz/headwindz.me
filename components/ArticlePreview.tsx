@@ -1,6 +1,3 @@
-'use client'
-
-import type { Blog } from 'contentlayer/generated'
 import WorkspacePreview from './demos/all-about-my-development/WorkspacePreview'
 import DesignTokenPreview from './demos/building-enterprise-design-systems/DesignTokenPreview'
 import ConceptsPreview from './demos/essential-ai-agent-glossary/ConceptsPreview'
@@ -17,18 +14,13 @@ const previews = {
   'ai-agents-and-harnesses-from-tool-loops-to-reliable-systems': AgentLoop,
 }
 
-export default function ArticlePreview({
-  post,
-}: {
-  post: Pick<Blog, 'slug' | 'tags' | 'readingTime'>
-}) {
-  const Preview = Object.hasOwn(previews, post.slug)
-    ? previews[post.slug as keyof typeof previews]
-    : undefined
-  if (Preview) return <Preview />
-  return (
-    <div className="post-cover [grid-column:1] mt-3 min-w-0 overflow-hidden rounded-[9px] p-4 text-[0.8rem] [border:1px_solid_var(--journal-rule)] [&_button]:min-h-10 [&_button]:cursor-pointer">
-      {[post.readingTime.text, ...post.tags].join(' · ')}
-    </div>
-  )
+export default function ArticlePreview({ slug }: { slug: string }) {
+  if (!Object.hasOwn(previews, slug)) {
+    throw new Error(
+      `Featured post "${slug}" needs a demo in components/demos/ registered in components/ArticlePreview.tsx.`
+    )
+  }
+
+  const Preview = previews[slug as keyof typeof previews]
+  return <Preview />
 }

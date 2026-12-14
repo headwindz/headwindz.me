@@ -107,6 +107,7 @@ export const Blog = defineDocumentType(() => ({
     reviewed: { type: 'date' },
     archived: { type: 'boolean', default: false },
     draft: { type: 'boolean' },
+    hot: { type: 'boolean', default: false },
     featured: { type: 'boolean', default: false },
     summary: { type: 'string' },
     images: { type: 'json' },

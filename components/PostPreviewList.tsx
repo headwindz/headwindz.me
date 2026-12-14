@@ -1,3 +1,4 @@
+import HotBadge from '@/components/HotBadge'
 import { formatDate } from 'pliny/utils/formatDate'
 import { CoreContent } from 'pliny/utils/contentlayer'
 import type { Blog } from 'contentlayer/generated'
@@ -27,10 +28,11 @@ export default function PostPreviewList({
                 <article className="flex flex-col gap-1.5">
                   <dl>
                     <dt className="sr-only">Published on</dt>
-                    <dd className="text-base leading-6 font-medium text-gray-500 dark:text-gray-400">
+                    <dd className="flex flex-wrap items-center gap-3 text-base leading-6 font-medium text-gray-500 dark:text-gray-400">
                       <time dateTime={date} suppressHydrationWarning>
                         {formatDate(date, siteMetadata.locale)}
                       </time>
+                      {post.hot && <HotBadge />}
                     </dd>
                   </dl>
                   <div className="space-y-2">

@@ -13,7 +13,7 @@ const projectsData: Project[] = [
     summary: 'Explore Web3 through a history timeline, glossary, and curated learning resources.',
     description:
       'A comprehensive web3 educational platform featuring a full timeline of cryptocurrency and blockchain history, an extensive glossary of web3 terms, and curated learning resources.',
-    href: 'https://awesome-web3.headwindz.me/',
+    href: 'https://awesomeweb3.vercel.app/',
     imgSrc: '/static/projects/awesome-web3.webp',
     thumbnailSrc: '/static/projects/awesome-web3-thumbnail.webp',
   },

@@ -76,7 +76,9 @@ Set `archived: true` to move a published post from the homepage and main blog li
 
 Preview posts with `pnpm dev`. Set `draft: true` in frontmatter while writing, then remove it or set it to `false` when the post is ready to publish.
 
-Set `featured: true` in a post’s frontmatter to show it on the homepage. Featured posts appear newest first.
+Set `featured: true` on a published, unarchived post to show it on the homepage. Featured posts appear newest first. Each needs an interactive preview in `components/demos/<slug>/`. Register the component under the post’s slug in `components/ArticlePreview.tsx`. The homepage build fails if a featured post has no registered preview.
+
+Set `hot: true` independently to display the Hot badge in article listings.
 
 Use kebab-case filenames, concise sentences, and sentence case headings, preserving proper names and acronyms. Register shared MDX components in `components/MDXComponents.tsx`. Contentlayer generates post data, tag counts, and the local search index.
 
