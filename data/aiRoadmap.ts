@@ -250,6 +250,15 @@ export const aiTopics: Record<
       evaluation: 'Measure quality during deployment.',
     },
   },
+  'forward-deployed-engineering': {
+    description:
+      'Work with customers to understand how a process runs, decide what to automate, and measure whether the deployment improves business outcomes.',
+    related: {
+      systems: 'Integrate with existing applications and data sources.',
+      evaluation: 'Measure errors by their cost to the customer.',
+      'human-review': 'Decide when a decision needs an employee’s judgment.',
+    },
+  },
   responsible: {
     description: 'Read evidence about bias, transparency, uncertainty, and risk.',
     related: {

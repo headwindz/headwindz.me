@@ -39,6 +39,20 @@ export function resourceFormat({ href }: AiResource) {
 // Curated AI resources.
 export const aiResources: AiResource[] = [
   {
+    title: 'The next hard problems in software engineering',
+    provider: 'Zach Lloyd',
+    href: 'https://x.com/zachlloydtweets/status/2128190678521860411',
+    category: 'agents',
+    tags: ['agents', 'automation', 'verification', 'human-review', 'security', 'evaluation'],
+  },
+  {
+    title: 'What We Look for When Hiring Forward-Deployed Engineers',
+    provider: 'Josh (@joshcons0)',
+    href: 'https://x.com/joshcons0/status/2130410738195857432',
+    category: 'forward-deployed-engineering',
+    tags: ['forward-deployed-engineering', 'systems', 'evaluation', 'human-review'],
+  },
+  {
     title: "Your Ambition is your Agent's Bottleneck.",
     provider: 'Addy Osmani',
     href: 'https://x.com/addyosmani/status/2128026328871952420',
@@ -46,7 +60,7 @@ export const aiResources: AiResource[] = [
     tags: ['agents', 'planning', 'verification', 'human-review'],
   },
   {
-    title: 'Agent Harness Engineering',
+    title: 'Agent Harness Engineering: Build an agent by wrapping an LLM with a harness',
     provider: 'DeepLearning.AI',
     href: 'https://www.deeplearning.ai/courses/agent-harness-engineering',
     category: 'general',
@@ -65,6 +79,7 @@ export const aiResources: AiResource[] = [
     href: 'https://github.com/amitshekhariitbhu/forward-deployed-engineer-roadmap',
     category: 'general',
     tags: [
+      'forward-deployed-engineering',
       'systems',
       'ml',
       'models',

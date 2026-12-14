@@ -11,6 +11,7 @@ export const aiCategories = {
   interpretability: 'Interpretability',
   training: 'Training data and open models',
   systems: 'AI systems and deployment',
+  'forward-deployed-engineering': 'Forward-deployed engineering',
   responsible: 'Responsible AI',
 
   planning: 'Planning',
