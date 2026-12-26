@@ -8,6 +8,7 @@ import SearchProvider from '@/components/SearchProvider'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 import Header from '@/components/Header'
 import SectionContainer from '@/components/SectionContainer'
+import ScrollTopAndComment from '@/components/ScrollTopAndComment'
 import Footer from '@/components/Footer'
 import siteMetadata from '@/data/siteMetadata'
 import { ThemeProviders } from './theme-providers'
@@ -76,6 +77,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </SearchProvider>
             <Footer />
           </SectionContainer>
+          <ScrollTopAndComment />
         </ThemeProviders>
         <SpeedInsights />
       </body>

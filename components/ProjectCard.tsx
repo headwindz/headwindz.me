@@ -10,8 +10,8 @@ const Card = ({ title, description, imgSrc, href }) => {
   const [isImageOpen, setIsImageOpen] = useState(false)
 
   return (
-    <div className="flex flex-col items-start md:flex-row">
-      <div className={imgSrc ? 'relative w-full md:w-2/5' : 'hidden'}>
+    <div className="flex flex-col items-start sm:flex-row">
+      <div className={imgSrc ? 'relative w-48 shrink-0 sm:w-3/10 sm:max-w-72' : 'hidden'}>
         {imgSrc && (
           <>
             <button
@@ -57,7 +57,7 @@ const Card = ({ title, description, imgSrc, href }) => {
         )}
       </div>
       <div
-        className={`flex min-w-0 flex-1 flex-col justify-between space-y-3${imgSrc ? 'pt-4 md:pt-0 md:pl-6' : ''}`}
+        className={`flex min-w-0 flex-1 flex-col justify-between gap-2 ${imgSrc ? 'pt-3 sm:pt-0 sm:pl-6' : ''}`}
       >
         <div className="space-y-2">
           <h2 className="font-sans text-[clamp(1.6rem,_3vw,_2rem)] leading-[1.3] font-semibold tracking-[-0.025em] text-gray-900 dark:text-gray-100">
@@ -69,12 +69,14 @@ const Card = ({ title, description, imgSrc, href }) => {
               title
             )}
           </h2>
-          <p className="text-base leading-7 text-gray-600 dark:text-gray-400">{description}</p>
+          <p className="line-clamp-3 max-w-[40rem] text-base leading-7 text-gray-600 dark:text-gray-400">
+            {description}
+          </p>
         </div>
         {href && (
           <Link
             href={href}
-            className="group hover:border-primary-500 hover:text-primary-600 focus-visible:border-primary-500 focus-visible:text-primary-600 dark:hover:text-primary-400 dark:focus-visible:text-primary-400 inline-flex w-fit items-center gap-1 border-b border-transparent pb-0.5 text-sm text-gray-600 transition-colors duration-200 dark:text-gray-400"
+            className="group inline-flex w-fit items-center gap-1 text-sm font-medium text-(--journal-accent) underline underline-offset-4 hover:decoration-2 focus-visible:decoration-2"
             aria-label={`Link to ${title}`}
           >
             View project

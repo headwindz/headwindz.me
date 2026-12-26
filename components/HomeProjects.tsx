@@ -13,7 +13,7 @@ export default function HomeProjects() {
         </Link>
       </div>
       <ul className="!list-none divide-y divide-[#3d4a42] border-y border-[#3d4a42] !pl-0">
-        {projects.map(({ title, href, imgSrc, thumbnailSrc, summary, description }) => (
+        {projects.slice(0, 4).map(({ title, href, imgSrc, thumbnailSrc, summary, description }) => (
           <li key={title} className="min-w-0 !p-0">
             <Link
               href={href || '/projects'}
