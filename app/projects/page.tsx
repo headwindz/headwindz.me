@@ -27,7 +27,7 @@ export default function Projects() {
           ))}
         </div>
       </div>
-      <HomeCommand />
+      <HomeCommand className="-mx-2 mt-6 px-2 text-base text-(--journal-accent) transition-colors hover:bg-current/10 focus-visible:bg-current/10" />
     </div>
   )
 }

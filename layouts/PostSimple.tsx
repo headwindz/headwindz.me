@@ -7,7 +7,6 @@ import Link from '@/components/Link'
 import Tag from '@/components/Tag'
 import ArticleToc from '@/components/ArticleToc'
 import siteMetadata from '@/data/siteMetadata'
-import ScrollTopAndComment from '@/components/ScrollTopAndComment'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 
 interface LayoutProps {
@@ -22,7 +21,6 @@ export default function PostLayout({ content, next, prev, children }: LayoutProp
   const basePath = path.split('/')[0]
   return (
     <>
-      <ScrollTopAndComment />
       <article className="journal-article">
         <header className="article-masthead">
           <div className="article-topline">
