@@ -55,3 +55,8 @@ yarn-error.log*
 /.impeccable/review/
 /.impeccable/config.local.json
 /.impeccable/hook.cache.json
+
+# Generated TypeScript and demo files
+*.tsbuildinfo
+/lib/demo-runtime.generated.json
+/.pnpm-store/
