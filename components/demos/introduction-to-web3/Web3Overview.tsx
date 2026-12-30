@@ -1,4 +1,6 @@
 'use client'
+import { useLocale } from '@/components/LocaleProvider'
+import { previewText } from '@/data/i18n/previews'
 
 import { useState } from 'react'
 import { Blocks, Code2, KeyRound, Layers, Network, ShieldCheck } from 'lucide-react'
@@ -46,35 +48,47 @@ const concepts = [
     detail:
       'Bridges, frontends, AI agents, and real-world claims add dependencies. Ask who can change the system and what survives if its operator disappears.',
   },
+] as const
+
+const accents = [
+  '-rotate-1 text-sky-700 dark:text-sky-300',
+  'rotate-1 text-violet-700 dark:text-violet-300',
+  '-rotate-1 text-orange-700 dark:text-orange-300',
+  'rotate-1 text-emerald-700 dark:text-emerald-300',
+  '-rotate-1 text-rose-700 dark:text-rose-300',
+  'rotate-1 text-indigo-700 dark:text-indigo-300',
 ]
 
 export default function Web3Overview() {
+  const t = previewText(useLocale())
   const [active, setActive] = useState(0)
   const concept = concepts[active]
   return (
-    <div
-      className="post-cover [grid-column:1] mt-3 min-w-0 overflow-hidden rounded-[9px] bg-[var(--journal-card)] p-4 text-[0.8rem] text-[var(--journal-ink)] [border:1px_solid_var(--journal-rule)] [&_button]:min-h-10 [&_button]:cursor-pointer"
-      aria-label="Explore the Web3 article overview"
+    <figure
+      className="post-cover col-start-1 mt-3 min-w-0 rounded-[9px] border border-[var(--journal-rule)] bg-[var(--journal-paper)] text-[0.8rem] text-[var(--journal-ink)]"
+      aria-label={t('Explore the Web3 article overview')}
     >
-      <div
-        className="web3-concepts grid grid-cols-[repeat(3,_minmax(0,_1fr))] gap-[0.4rem] max-[550.01px]:grid-cols-[repeat(2,_minmax(0,_1fr))] [&_button]:flex [&_button]:flex-col [&_button]:items-center [&_button]:justify-center [&_button]:gap-2 [&_button]:rounded-[7px] [&_button]:[padding:0.75rem_0.3rem] [&_button]:text-[var(--journal-muted)] [&_button[aria-pressed='true']]:bg-[var(--notebook-mark)] [&_button[aria-pressed='true']]:text-[var(--journal-ink)]"
-        role="group"
-        aria-label="Article themes"
-      >
+      <div className="grid grid-cols-3 gap-2 p-3" role="group" aria-label={t('Article themes')}>
         {concepts.map(({ name, Icon }, index) => (
-          <button key={name} aria-pressed={active === index} onClick={() => setActive(index)}>
-            <Icon size={20} aria-hidden="true" />
-            <span>{name}</span>
+          <button
+            key={t(name)}
+            type="button"
+            aria-pressed={active === index}
+            onClick={() => setActive(index)}
+            className={`flex min-h-20 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[10px_8px_11px_7px] border px-1 py-2 text-center text-xs leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--journal-accent)] ${active === index ? 'border-amber-700 bg-amber-200 text-amber-950 shadow-[0_2px_0_#a66a19]' : 'border-[var(--journal-rule)] bg-[var(--journal-card)] shadow-[0_2px_0_var(--journal-rule)] hover:border-[var(--journal-accent)] ' + accents[index]}`}
+          >
+            <Icon size={19} aria-hidden="true" />
+            <span className={active === index ? '' : 'text-[var(--journal-ink)]'}>{t(name)}</span>
           </button>
         ))}
       </div>
-      <div
-        className="mt-3 min-h-[6lh] pt-[0.85rem] [border-top:1px_dashed_var(--journal-rule)] max-[550.01px]:min-h-[9lh] [&_p]:mt-[0.4rem] [&_p]:leading-[1.6] [&_strong]:font-semibold"
+      <figcaption
+        className="min-h-32 border-t border-dashed border-[var(--journal-rule)] px-3 py-2.5 leading-[1.45]"
         aria-live="polite"
       >
-        <strong>{concept.mechanism}</strong>
-        <p>{concept.detail}</p>
-      </div>
-    </div>
+        <strong>{t(concept.mechanism)}</strong>
+        <p className="mt-1 text-[var(--journal-muted)]">{t(concept.detail)}</p>
+      </figcaption>
+    </figure>
   )
 }

@@ -1,0 +1,161 @@
+---
+title: 'React 的 key 使用指南'
+summary: '了解 React 如何使用 key 匹配列表元素，以及如何选择稳定的 key 或用它重置组件状态。'
+---
+
+# 理解 React 的 key
+
+> Key 为 React 元素提供了稳定的 `identity`（身份标识）。
+
+## 无 Key 的数组警告
+
+```jsx
+import React from 'react'
+
+function App() {
+  const persons = ['mike', 'jason', 'sharky']
+  return (
+    <ul>
+      {persons.map((p) => {
+        return <li>{p}</li>
+      })}
+    </ul>
+  )
+}
+```
+
+上述代码将导致 React 抛出如下警告：
+`Warning: Each child in a list should have a unique "key" prop.`
+
+## 应该使用什么作为 Key？
+
+Key 应当是 `unique`（唯一）且 `stable`（稳定）的。
+
+### 使用索引作为 Key 吗？它可能有效，但仅在 `under some circumstances`（某些特定情况下）才可行。
+
+数组索引在整个数组范围内是 `unique`（唯一）的。
+
+```tsx
+import React, { useState } from 'react'
+
+function App() {
+  const persons = ['mike', 'jason', 'sharky']
+  return (
+    <ul>
+      {persons.map((p, index) => {
+        return <li key={index}>{p}</li>
+      })}
+    </ul>
+  )
+}
+```
+
+然而，如果项目的 `order/number`（顺序/编号）可能会发生变化，那么数组索引就不是 `stable`（稳定）的。
+
+[Index Key Demo](demo://react-key-practices/array-index-as-key.tsx)
+
+**Try it yourself**（动手试试）：勾选 `mike` 然后点击添加按钮。你会发现检查状态错误地停留在第一个位置，而不是预期的 `mike`。
+
+### `Stable` key（稳定的 Key）
+
+通常，我们从后端或数据库中获取的每个记录都会拥有一个唯一且稳定的 `id` 属性。
+
+[Stable Key](demo://react-key-practices/stable-key-demo.tsx)
+
+**Try it yourself**（动手试试）：现在勾选 `mike` 并点击添加。复选框正确地跟随 `mike`，因为每个人都有一个作为 Key 的稳定 `id`。
+
+## 常见的 Key 反模式
+
+### ❌ 随机值或时间戳
+
+```jsx
+// DON'T DO THIS
+{
+  items.map((item) => <div key={Math.random()}>{item.name}</div>)
+}
+
+// OR THIS
+{
+  items.map((item) => <div key={Date.now()}>{item.name}</div>)
+}
+```
+
+随机值会在每次渲染时改变身份标识。时间戳可能在两次渲染之间发生变化，甚至可能在同一毫秒内为多个兄弟节点重复生成。两者都不适合作为稳定项目 ID 的替代品。更改后的 Key 会导致组件重新挂载并丢失本地状态。
+
+### ❌ 重复的 Key
+
+```jsx
+// BAD: Multiple items with same key
+{
+  items.map((item) => <div key={item.category}>{item.name}</div>)
+}
+```
+
+重复的 Key 会混淆 React 的重合算法（reconciliation algorithm），可能导致更新不正确或状态丢失。
+
+## 高级 Key 概念
+
+### 在 Fragment 中使用 Key
+
+当从组件返回多个元素或将数组映射为 Fragment 时，你需要为 Fragment 添加 Key：
+
+```jsx
+function Glossary({ items }) {
+  return (
+    <dl>
+      {items.map((item) => (
+        <React.Fragment key={item.id}>
+          <dt>{item.term}</dt>
+          <dd>{item.description}</dd>
+        </React.Fragment>
+      ))}
+    </dl>
+  )
+}
+```
+
+### Key 只需在兄弟节点之间唯一即可。
+
+Key 不需要全局唯一——只需在它们的兄弟节点中唯一：
+
+```jsx
+function Blog() {
+  const posts = [{ id: 1, title: 'Post 1' }]
+  const comments = [{ id: 1, text: 'Comment 1' }] // Same id is fine!
+
+  return (
+    <>
+      {posts.map((post) => (
+        <Post key={post.id} {...post} />
+      ))}
+      {comments.map((comment) => (
+        <Comment key={comment.id} {...comment} />
+      ))}
+    </>
+  )
+}
+```
+
+### 使用 Key 卸载组件
+
+使用场景：我有一个选择框（select）和输入框（input）组件。每当选择框的选项发生变化时，将输入框重置为默认状态。
+
+[Key Unmount Demo](demo://react-key-practices/key-unmount-demo.tsx)
+
+**Try it yourself**（动手试试）：在两个 `inputs` 中输入内容，然后更改 `select`。带有 `key` 的第二个 `input` 会重置，因为当 Key 变化时，React 会卸载并重新挂载它。
+
+### 性能影响
+
+Key 对于 React 的重合（reconciliation）性能至关重要。使用正确的 Key，React 可以：
+
+- 高效地重新排列现有的 DOM 节点，而不是重新创建它们。
+- 在列表项移动时保留组件状态。
+- 当项目身份未变时，将其匹配到现有的组件实例。
+
+Key 用于在重合过程中识别项目。它们本身并不能跳过组件渲染。渲染跳过依赖于其他机制，例如 [memoization](https://react.dev/reference/react/memo)（记忆化）。
+
+# 结论
+
+从项目的稳定身份中选择 Key，通常是其数据库 ID，这样当列表发生变化时，组件状态能跟随该项目。Key 需要在兄弟节点之间唯一。仅在项目不会以改变与位置关联的身份标识的方式被插入、删除或重新排序时，才使用索引。
+
+当你希望重置组件状态时，故意更改键。对于普通更新，保持其稳定。键在重conciliation 期间控制身份，但它本身并不能阻止组件再次渲染。

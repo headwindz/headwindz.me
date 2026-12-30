@@ -80,6 +80,16 @@ module.exports = () => {
       ],
       unoptimized,
     },
+    async rewrites() {
+      // English keeps its published URLs. /zh remains a permanent legacy redirect.
+      return [
+        { source: '/', destination: '/en' },
+        ...['about', 'blog', 'projects', 'tags', 'ai-resources'].map((section) => ({
+          source: `/${section}/:path*`,
+          destination: `/en/${section}/:path*`,
+        })),
+      ]
+    },
     async redirects() {
       return [
         {

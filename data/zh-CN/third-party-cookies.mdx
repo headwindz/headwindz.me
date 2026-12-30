@@ -1,0 +1,464 @@
+---
+title: '理解第三方 Cookie'
+summary: '了解第三方 Cookie 的安全影响、CORS 配置要求，以及现代浏览器中跨站跟踪的发展方向。'
+---
+
+# 什么是第三方 Cookie？
+
+Cookie 的主机作用域决定了它可以被发送到何处。其使用属于第一方还是第三方的判断，取决于顶级页面的站点以及请求上下文，而不仅仅是两个主机名是否不同。
+
+**源地址（origin）** 由协议、主机和端口组成。就此处讨论的 Cookie 上下文而言，**站点（site）** 使用协议和可注册域名。这些 HTTPS 示例说明了这一区别：
+
+| 页面                      | 请求目标                      | 关系       |
+| ------------------------- | ----------------------------- | ---------- |
+| `https://app.example.com` | `https://app.example.com/api` | 同源且同站 |
+| `https://app.example.com` | `https://api.example.com`     | 跨源但同站 |
+| `https://app.example.com` | `https://widget.example.org`  | 跨源且跨站 |
+
+由不同站点上嵌入的服务所使用的 Cookie 通常被称为第三方 Cookie。在相同站点的子域之间共享父域名的 Cookie 本身并不会使其成为第三方 Cookie。参见 [同站与同源的区别](https://web.dev/articles/same-site-same-origin)。
+
+从四个部分诊断 Cookie 故障：主机/路径作用域、SameSite 资格、请求的凭据模式以及浏览器的隐私策略。若要检查跨源响应的脚本访问权限，还需检查 CORS。
+
+# 在 Chrome 中查看 Cookie
+
+1. 打开 Chrome 开发者工具（`F12` 或 `Cmd+Option+I`）
+2. 导航至 **应用**（Application）标签页
+3. 展开 **存储** → **Cookie**
+4. 选择要查看 Cookie 的域名
+
+**提示**：点击某个 Cookie 可查看所有其属性（域名、路径、过期时间、HttpOnly、Secure、SameSite 等）。
+
+# 常见使用场景
+
+某些集成曾利用第三方 Cookie 用于：
+
+- 嵌入或静默登录检查；基于重定向的单点登录（SSO）本身并不必然需要第三方 Cookie。
+- 嵌入内容（社交媒体小部件、支付表单）
+- 分析与追踪
+- 广告与再营销
+- 跨域购物车持久化
+
+**示例场景**：位于 `payments.example.org` 的支付小部件嵌入在 `shop.example.com` 上。其 Cookie 被用于跨站上下文。相比之下，在 `shop.example.com` 和 `blog.example.com` 之间共享的 HTTPS 购物车属于同站子域情况；它需要适当的 Cookie 主机作用域，而非第三方状态。
+
+# Cookie 安全属性
+
+理解 Cookie 属性对于安全性和正确功能至关重要：
+
+## HttpOnly
+
+阻止 JavaScript 访问 Cookie，从而减轻跨站脚本（XSS）攻击：
+
+```bash
+Set-Cookie: sessionId=abc123; HttpOnly
+```
+
+**影响：**
+
+```js
+// ❌ Cannot access HttpOnly cookies
+document.cookie // sessionId won't appear here
+
+// ✅ Only accessible by server
+// Sent automatically with HTTP requests
+```
+
+**最佳实践**：始终为认证令牌和敏感 Cookie 设置 `HttpOnly`。
+
+## Secure
+
+确保 Cookie 仅通过 HTTPS 传输，防止拦截：
+
+```js
+Set-Cookie: authToken=xyz789; Secure
+```
+
+**重要提示**：
+
+- 生产环境必须使用
+- 浏览器对通常的 HTTPS 要求做出了 localhost 例外处理。请验证您的浏览器并使用 HTTPS 进行类生产的跨站测试。
+- 在使用 `SameSite=None` 时强制要求
+
+## 域
+
+指定哪些主机可以接收 Cookie：
+
+```bash
+# Host-only cookie: only the host that set it
+Set-Cookie: id=1; Path=/
+
+# Parent domain and its subdomains; a leading dot is ignored
+Set-Cookie: id=1; Domain=example.com; Path=/
+```
+
+**主要区别：**
+
+- **无域名属性**：Cookie 仅发送给精确的域名（不含子域名）
+- **有域名属性**：Cookie 发送给域名及其所有子域名
+
+**安全提示**：请谨慎对待域范围——更广泛的范围会增加攻击面。
+
+## 路径
+
+将 Cookie 限制在特定的 URL 路径：
+
+```http
+Set-Cookie: pref=dark; Path=/settings
+```
+
+仅随对 `/settings`、`/settings/profile` 等请求发送，不随对 `/`、`/about` 等请求发送。
+
+## SameSite
+
+这是控制第三方 Cookie 行为最关键的关键属性：
+
+```bash
+Set-Cookie: token=abc; SameSite=Strict|Lax|None
+```
+
+**SameSite 值：**
+
+| 值              | 行为                                                  | 使用场景                      |
+| --------------- | ----------------------------------------------------- | ----------------------------- |
+| **Strict**      | 绝不跨站发送                                          | 高安全级别的会话              |
+| **Lax**（默认） | 同站请求以及跨站的顶级安全方法导航                    | 大多数网站                    |
+| **None**        | 符合条件的跨站，需满足浏览器策略（必须设置 `Secure`） | 嵌入的 iframe、单点登录 (SSO) |
+
+**详细示例：**
+
+```bash
+# Strictest - never leaves your site
+Set-Cookie: session=xyz; SameSite=Strict; Secure; HttpOnly
+
+# Balanced - sent when user clicks links from other sites
+Set-Cookie: preference=dark; SameSite=Lax
+
+# Required for third-party contexts
+Set-Cookie: widget_state=collapsed; SameSite=None; Secure
+```
+
+# CORS 与第三方 Cookie
+
+CORS 控制脚本是否可以读取跨源响应。对于带有凭证的跨源 `fetch`，允许特定的请求源和凭据。这与 Cookie 是否适合发送是独立的。图像、iframe 导航和顶级导航并不都使用相同的 CORS 响应访问规则。即使其响应对调用脚本隐藏，简单的跨源请求仍可以被发送。
+
+## 预检请求
+
+对于“复杂”请求，浏览器会发送 `OPTIONS` 预检：
+
+```http
+OPTIONS /api/data HTTP/1.1
+Host: api.example.com
+Origin: https://app.example.com
+Access-Control-Request-Method: POST
+Access-Control-Request-Headers: content-type
+```
+
+**服务器响应：**
+
+```http
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: https://app.example.com
+Access-Control-Allow-Methods: GET, POST, PUT
+Access-Control-Allow-Headers: Content-Type
+Access-Control-Allow-Credentials: true
+Access-Control-Max-Age: 86400
+```
+
+**当触发预检时：**
+
+- 非简单方法（PUT、DELETE、PATCH）
+- 自定义头（Accept、Accept-Language、Content-Language 除外）
+- Content-Type 不是 `application/x-www-form-urlencoded`、`multipart/form-data`、`text/plain`
+
+## 简单请求
+
+无需预检的情况：
+
+```javascript
+fetch('https://api.example.com/data', {
+  method: 'GET',
+  credentials: 'include',
+})
+```
+
+# 第三方 Cookie 的要求
+
+对于跨域 Fetch 请求，请检查以下适用条件。SameSite 要求取决于该请求是否也是跨站请求。
+
+## 1. 浏览器设置
+
+隐私行为因浏览器、模式、用户设置以及存储是否分区而异。请使用您支持的浏览器的默认设置进行测试，而不是要求用户全局允许跟踪。
+
+Chrome 未完成此前宣布的 2024–2025 年全面淘汰计划。2025 年 4 月 22 日，Google 表示将维持其用户选择方案。Safari 限制第三方 Cookie，而 Firefox 的 Total Cookie Protection 按顶级站点分区 Cookie。将此视为过时的政策背景，而非关于每种浏览器配置的承诺。[Google's announcement](https://privacysandbox.google.com/blog/privacy-sandbox-next-steps), [Firefox Total Cookie Protection](https://support.mozilla.org/en-US/kb/introducing-total-cookie-protection-standard-mode)。
+
+## 2. 服务器配置
+
+**对于需要跨域资格的 Cookie，设置 `SameSite=None; Secure`。同站子域名请求本身不需要 `None`：**
+
+```bash
+Set-Cookie: auth=token123; SameSite=None; Secure; HttpOnly
+```
+
+**需要 CORS 标头：**
+
+```bash
+Access-Control-Allow-Origin: https://specific-origin.com
+Access-Control-Allow-Credentials: true
+```
+
+**⚠️ 安全警告**：带有凭据时切勿使用 `Access-Control-Allow-Origin: *`：
+
+```http
+# ❌ Invalid - will fail
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Credentials: true
+
+# ✅ Valid - specific origin
+Access-Control-Allow-Origin: https://trusted-site.com
+Access-Control-Allow-Credentials: true
+```
+
+## 3. 客户端配置
+
+**Fetch API：**
+
+```js
+fetch('https://api.example.com/user', {
+  method: 'POST',
+  credentials: 'include', // Required for cross-origin cookies
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({ data: 'value' }),
+})
+```
+
+**凭据选项：**
+
+- `'omit'`：不发送 Cookie，也不接受响应中的 Cookie。
+- `'same-origin'`（默认）：仅在同源请求中使用凭据。
+- `'include'`：允许跨域请求使用凭据。Cookie 范围、SameSite 以及浏览器隐私限制仍然适用。
+
+**Axios：**
+
+```js
+import axios from 'axios'
+
+// Global configuration
+axios.defaults.withCredentials = true
+// Or per-request
+axios.get('https://api.example.com/user', {
+  withCredentials: true,
+})
+// With interceptor for all requests
+axios.interceptors.request.use((config) => {
+  config.withCredentials = true
+  return config
+})
+```
+
+**XMLHttpRequest：**
+
+```js
+const xhr = new XMLHttpRequest()
+xhr.open('GET', 'https://api.example.com/data')
+xhr.withCredentials = true
+xhr.send()
+```
+
+# 常见问题与调试
+
+## 问题 1：Cookie 未被设置
+
+**症状**：响应中包含 `Set-Cookie` 标头，但 Cookie 未出现在浏览器中
+
+**检查清单**：
+
+1. ✅ 该 Cookie 是否适用于此上下文？跨域 Fetch 需要 `SameSite=None`；跨域/同站 Fetch 本身不需要它。
+2. ✅ 是否设置了 `Secure` 属性？（与 `SameSite=None` 一起需要）
+3. ✅ 连接是否为 HTTPS，或是否为支持的 localhost 例外？
+4. ✅ 响应中是否包含 `Access-Control-Allow-Credentials: true`？
+5. ✅ 请求中是否包含 `credentials: 'include'`？
+6. ✅ 浏览器是否允许该 Cookie 在此嵌入上下文中，包括任何分区规则？
+
+**在 Chrome DevTools 中调试：**
+
+```
+Network tab → Select request → Response Headers → Set-Cookie
+Issues tab → Check for cookie warnings
+```
+
+## 问题 2：Cookie 未随请求发送
+
+**症状**：Cookie 存在但未随跨域请求发送
+
+**检查清单**：
+
+1. ✅ 是否在 fetch/axios 中设置了 `credentials: 'include'`？
+2. ✅ 如果请求是跨站的，该 Cookie 是否符合 SameSite 要求以及浏览器的隐私政策？
+3. ✅ Cookie 域名是否正确？
+4. ✅ Cookie 是否已过期？
+5. ✅ 路径是否与请求 URL 匹配？
+
+**调试：**
+
+```js
+// Check cookies being sent
+fetch('https://api.example.com/debug', {
+  credentials: 'include',
+})
+  .then((res) => res.json())
+  .then((data) => console.log('Cookies received by server:', data))
+```
+
+## 问题 3：CORS 预检失败
+
+**症状**：请求在到达实际端点之前因 CORS 错误而失败
+
+**常见原因**：
+
+```bash
+# ❌ Missing credentials header
+Access-Control-Allow-Origin: https://app.com
+# Missing: Access-Control-Allow-Credentials: true
+
+# ❌ Wildcard with credentials
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Credentials: true
+
+# ❌ Insufficient allowed methods
+Access-Control-Allow-Methods: GET
+# Request uses POST
+
+# ❌ Missing allowed headers
+# Missing: Access-Control-Allow-Headers: Content-Type
+```
+
+**修复**：服务器必须对 OPTIONS 请求响应所有必需的标头：
+
+```js
+// Express.js example
+app.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', req.headers.origin)
+  res.header('Access-Control-Allow-Credentials', 'true')
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE')
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(200)
+  }
+  next()
+})
+```
+
+# 隐私保护替代方案
+
+**1. 具有子域的第一方 Cookie**
+
+```bash
+Set-Cookie: session=xyz; Domain=.example.com
+```
+
+可在 `app.example.com`、`api.example.com`、`shop.example.com` 之间工作
+
+**2. 具有合适 Cookie 上下文的服务器端会话**
+
+```js
+// After credential verification; the session ID remains a bearer credential.
+app.post('/login', async (req, res) => {
+  const user = await validateCredentials(req.body)
+  if (!user) return res.sendStatus(401)
+  const sessionId = generateSecureId()
+  sessions.set(sessionId, { userId: user.id })
+  res.cookie('sid', sessionId, { httpOnly: true, secure: true })
+})
+```
+
+服务器端会话不会绕过 Cookie 限制。应将会话端点托管在适当的第一方上下文中，或使用基于重定向的登录流程。
+
+**3. 基于 Token 的身份认证（JWT）**
+
+```js
+// Store token in Authorization header
+fetch('https://api.example.com/user', {
+  headers: {
+    Authorization: `Bearer ${token}`,
+  },
+})
+```
+
+**优点**：跨域工作，无需 Cookie
+
+**缺点**：若存储在 localStorage 中，易受 XSS 攻击
+
+**4. 跨域存储 API**
+
+```http
+Set-Cookie: session=xyz; Partitioned; Secure; SameSite=None
+```
+
+分区 Cookie 的作用域仅限于顶级网站。Storage Access API 是一种独立的机制，具有浏览器特定的权限要求和用户激活要求：
+
+```js
+// Run from an eligible embedded document in response to user interaction.
+document.requestStorageAccess().then(
+  () => console.log('access granted'),
+  () => console.log('access denied')
+)
+```
+
+# 最佳实践
+
+## 1. 最小化第三方 Cookie 的使用
+
+```bash
+// ❌ Avoid if possible
+Set-Cookie: tracker=123; SameSite=None; Secure
+
+// ✅ Use first-party when feasible
+Set-Cookie: session=abc; SameSite=Lax; Secure; HttpOnly
+```
+
+## 2. 始终设置安全属性
+
+```bash
+Set-Cookie: auth=token;
+  Secure;
+  HttpOnly;
+  SameSite=Strict;
+  Max-Age=3600;
+  Path=/;
+  Domain=example.com
+```
+
+## 3. 实施适当的 CORS
+
+```js
+// Whitelist specific origins
+const allowedOrigins = ['https://app.example.com', 'https://dashboard.example.com']
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin
+  if (allowedOrigins.includes(origin)) {
+    res.header('Access-Control-Allow-Origin', origin)
+    res.vary('Origin')
+    res.header('Access-Control-Allow-Credentials', 'true')
+  }
+  next()
+})
+```
+
+## 4. 使用特定于环境的配置
+
+```js
+const cookieOptions = {
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax', // Choose 'none' only for a required cross-site context over HTTPS.
+  httpOnly: true,
+}
+
+res.cookie('session', sessionId, cookieOptions)
+```
+
+# 结论
+
+当缺少 Cookie 时，首先确定请求是同源、跨域/同源站点还是跨站。然后检查其作用域、SameSite 资格、凭证模式以及浏览器存储策略。为具有凭证的跨域响应配置脚本访问的 CORS。更改其中一层不会覆盖其他层。

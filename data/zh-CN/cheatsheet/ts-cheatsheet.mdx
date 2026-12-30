@@ -1,0 +1,94 @@
+---
+title: '我的 TypeScript 速查表'
+summary: '通过示例速查 TypeScript 常用工具类型及其泛型用法。'
+---
+
+## keyof
+
+`keyof` 提取对象类型的键，适合限制函数可以访问的字段。
+
+```ts
+interface IUser {
+  name: string
+  age: number
+}
+
+type UserKeys = keyof IUser // "name" | "age"
+```
+
+```ts
+function getValue<T, K extends keyof T>(obj: T, key: K) {
+  return obj[key]
+}
+const user: IUser = { name: 'Mike', age: 18 }
+getValue(user, 'name') // 'Mike'
+getValue(user, 'gender') // Compile-time error: "gender" is not a key of IUser
+```
+
+## Exclude 与 Omit
+
+`Exclude<T, U>` 从联合类型中移除可赋给 `U` 的成员。要移除对象类型中的属性，可以用 `Omit`。
+
+```ts
+interface IUser {
+  name: string
+  age: number
+}
+type UserWithoutAge = Omit<IUser, 'age'> // { name: string }
+
+type T0 = Exclude<'a' | 'b' | 'c', 'a'> // "b" | "c"
+```
+
+```ts
+type Exclude<T, U> = T extends U ? never : T
+```
+
+## ReturnType
+
+从函数类型中提取返回值类型。
+
+```ts
+const sum = (a: number, b: number) => a + b
+
+type SumResult = ReturnType<typeof sum> // number
+```
+
+## Awaited
+
+递归解开 Promise 对应的结果类型，常与 `ReturnType` 一起使用。
+
+```ts
+const sumAsync = async (a: number, b: number) => a + b
+
+type SumResult = Awaited<ReturnType<typeof sumAsync>> // number
+```
+
+## 泛型
+
+把字段名约束在对象的键范围内，返回值也能保留所选字段的具体类型。
+
+```ts
+function toLabelValue<T, LabelKey extends keyof T, ValueKey extends keyof T>(
+  labelKey: LabelKey,
+  valueKey: ValueKey,
+  obj: T
+) {
+  return {
+    label: obj[labelKey],
+    value: obj[valueKey],
+  }
+}
+
+interface Lib {
+  id: number
+  name: string
+  isPublic: boolean
+}
+
+const lib = { id: 1, name: 'hi', isPublic: true }
+
+// type: { label: string, value: number }
+const labelValue = toLabelValue('name', 'id', lib)
+```
+
+[TypeScript 工具类型参考](https://www.typescriptlang.org/docs/handbook/utility-types)

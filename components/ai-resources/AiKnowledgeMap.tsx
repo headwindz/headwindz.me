@@ -1,17 +1,20 @@
 'use client'
+import { useLocale } from '@/components/LocaleProvider'
+import { resourceMessages } from '@/data/i18n/resources'
 
 import { Suspense, useEffect, useRef } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { ChevronRight, X } from 'lucide-react'
 import Link from '@/components/Link'
 import AgentMapCanvas from './AgentMapCanvas'
-import { aiCategories, isAiCategory } from '@/data/aiCategories'
+import { isAiCategory } from '@/data/aiCategories'
 import { aiAgentNodes, aiAgentEdges, aiTopics, type AiTopic } from '@/data/aiRoadmap'
 import { aiResources } from '@/data/aiResources'
-import { aiCopy, aiLibraryPath, updateAiSearch } from '../../lib/ai-resources'
+import { aiLibraryPath, updateAiSearch } from '../../lib/ai-resources'
 
 function MapContent({ selected }: { selected: AiTopic | null }) {
-  const t = aiCopy
+  const t = resourceMessages(useLocale())
+  const aiCategories = t.categories
   const drawerHeading = useRef<HTMLHeadingElement>(null)
   const map = useRef<HTMLElement>(null)
   const requestedFocus = useRef<AiTopic | 'drawer' | null>(null)
@@ -69,8 +72,8 @@ function MapContent({ selected }: { selected: AiTopic | null }) {
         }
       }}
     >
-      <section aria-label="AI agent knowledge map">
-        <nav ref={map} aria-label="AI agent concept network">
+      <section aria-label={t.knowledge}>
+        <nav ref={map} aria-label={t.network}>
           <AgentMapCanvas>
             <div className="relative h-[920px] w-full min-w-[1000px]">
               <svg
@@ -153,7 +156,7 @@ function MapContent({ selected }: { selected: AiTopic | null }) {
               </button>
             </div>
             <p className="lead max-[759px]:px-4 max-[759px]:text-sm max-[759px]:leading-relaxed [.ai-resources_&]:mt-[0.6rem] [.ai-resources_&]:max-w-[52ch] [.ai-resources_&]:text-[var(--journal-muted)] max-[759px]:[.ai-resources_&]:mt-0">
-              {topic.description}
+              {t.descriptions?.[selected] ?? topic.description}
             </p>
             <div className="mt-5 grid gap-5 max-[759px]:mt-4 max-[759px]:px-4 max-[759px]:pb-4">
               <section
@@ -165,10 +168,7 @@ function MapContent({ selected }: { selected: AiTopic | null }) {
                 </h3>
                 <ul className="grid gap-2">
                   {entries.length === 0 && (
-                    <li className="text-sm text-[var(--journal-muted)]">
-                      Resources for this concept are still being curated. Explore its connections
-                      below.
-                    </li>
+                    <li className="text-sm text-[var(--journal-muted)]">{t.empty}</li>
                   )}
                   {entries.slice(0, 4).map((resource) => {
                     return (
@@ -219,7 +219,7 @@ function MapContent({ selected }: { selected: AiTopic | null }) {
                             {aiCategories[key]}
                           </span>
                           <span className="block text-sm text-[var(--journal-muted)]">
-                            {description}
+                            {t.descriptions?.[key] ?? description}
                           </span>
                         </span>
                         <ChevronRight

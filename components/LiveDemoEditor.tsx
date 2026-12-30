@@ -1,4 +1,5 @@
 'use client'
+import { useMessages } from './LocaleProvider'
 
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronsDown, ChevronsUp, Copy, RotateCcw } from 'lucide-react'
@@ -33,6 +34,7 @@ function highlightCode(source: string) {
 }
 
 export default function LiveDemoEditor({ initialCode }: { initialCode: string }) {
+  const t = useMessages().code
   const [code, setCode] = useState(initialCode)
   const [script, setScript] = useState('')
   const [runtime, setRuntime] = useState('')
@@ -64,12 +66,12 @@ export default function LiveDemoEditor({ initialCode }: { initialCode: string })
         })
         const result = await response.json()
         if (cancelled) return
-        if (!response.ok) throw new Error(result.error || 'Could not run the demo.')
+        if (!response.ok) throw new Error(result.error || t.error)
         setScript(result.script)
         setRuntime(result.runtime)
         setError('')
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not run the demo.')
+        if (!cancelled) setError(err instanceof Error ? err.message : t.error)
       } finally {
         if (!cancelled) setRunning(false)
       }
@@ -78,7 +80,7 @@ export default function LiveDemoEditor({ initialCode }: { initialCode: string })
       cancelled = true
       clearTimeout(timer)
     }
-  }, [code])
+  }, [code, t.error])
 
   const preview = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:14px system-ui,sans-serif;margin:0;padding:24px;color:#172033}button,input,select{font:inherit}button{cursor:pointer}.space-y-2>*+*{margin-top:8px}.space-y-4>*+*{margin-top:16px}.flex{display:flex}.items-center{align-items:center}.gap-2{gap:8px}.mb-4{margin-bottom:16px}.rounded{border-radius:6px}.bg-blue-500{background:#3b82f6}.text-white{color:white}.px-4{padding-left:16px;padding-right:16px}.py-2{padding-top:8px;padding-bottom:8px}.font-bold{font-weight:700}ul{padding-left:24px}</style></head><body><div id="root"></div><script>window.addEventListener('error',e=>{const p=document.createElement('pre');p.style.color='#b91c1c';p.textContent=e.message;document.body.append(p)})</script><script>${runtime.replaceAll('</script', '<\\/script')}</script><script>${script.replaceAll('</script', '<\\/script')}</script></body></html>`
 
@@ -87,17 +89,17 @@ export default function LiveDemoEditor({ initialCode }: { initialCode: string })
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border-b border-gray-200 px-4 py-3 dark:border-gray-700">
         <span className="text-xs font-semibold tracking-widest text-gray-500 uppercase dark:text-gray-400">
           <span className="mr-2 inline-block h-2 w-2 rounded-full bg-emerald-500" />
-          Interactive playground
+          {t.demo}
         </span>
         <div className="text-primary-600 dark:text-primary-400 flex flex-wrap items-center gap-1">
-          <CodeAction label={copied ? 'Copied!' : 'Copy code'} onClick={copyCode}>
+          <CodeAction label={copied ? t.copied : t.copy} onClick={copyCode}>
             {copied ? <Check size={16} /> : <Copy size={16} />}
           </CodeAction>
-          <CodeAction label="Reset code" onClick={() => setCode(initialCode)}>
+          <CodeAction label={t.reset} onClick={() => setCode(initialCode)}>
             <RotateCcw size={16} />
           </CodeAction>
           <CodeAction
-            label={collapsed ? 'Expand demo' : 'Collapse demo'}
+            label={collapsed ? t.expandDemo : t.collapseDemo}
             onClick={() => setCollapsed((value) => !value)}
             expanded={!collapsed}
           >
@@ -109,7 +111,7 @@ export default function LiveDemoEditor({ initialCode }: { initialCode: string })
         <div className="grid overflow-hidden rounded-b-2xl lg:grid-cols-2">
           <div className="min-w-0 border-b border-gray-200 lg:border-r lg:border-b-0 dark:border-gray-700">
             <div className="border-b border-gray-200 px-4 py-2 text-xs font-medium text-gray-500 dark:border-gray-700 dark:text-gray-400">
-              Edit TSX · updates automatically
+              {t.edit}
             </div>
             <div className="relative h-80 overflow-hidden bg-gray-950">
               <pre
@@ -121,7 +123,7 @@ export default function LiveDemoEditor({ initialCode }: { initialCode: string })
                 {'\n'}
               </pre>
               <textarea
-                aria-label="Edit demo code"
+                aria-label={t.editLabel}
                 spellCheck={false}
                 wrap="off"
                 value={code}
@@ -138,7 +140,7 @@ export default function LiveDemoEditor({ initialCode }: { initialCode: string })
           </div>
           <div className="min-w-0">
             <div className="border-b border-gray-200 px-4 py-2 text-xs font-medium text-gray-500 dark:border-gray-700 dark:text-gray-400">
-              Preview {running && '· updating…'}
+              {t.preview} {running && t.updating}
             </div>
             {error && (
               <pre
@@ -150,7 +152,7 @@ export default function LiveDemoEditor({ initialCode }: { initialCode: string })
             )}
             {script && (
               <iframe
-                title="Live demo preview"
+                title={t.previewLabel}
                 sandbox="allow-scripts"
                 srcDoc={preview}
                 className="h-80 w-full bg-white"

@@ -1,0 +1,686 @@
+---
+title: 'Web 身份认证方法完整指南'
+summary: '沿着浏览器登录流程，了解密码与通行密钥、会话 Cookie、JWT 撤销、OpenID Connect、单点登录和扫码确认。'
+---
+
+# 认证基础
+
+向薪酬应用登录证明了你的身份。打开工资单则引发第二个问题：你是否被允许读取**该员工**的工资单？认证确立用户的身份。授权检查每个请求中的操作和资源，即使登录已有效。
+
+通行密钥可以将你认证至身份提供商。OpenID Connect 可将该身份传递至薪酬应用。随后，应用可签发包含随机会话 ID 的 Cookie。这三种机制共同参与一次登录。
+
+本指南解释这些边界，随后介绍由服务器管理的浏览器登录、令牌生命周期、联邦登录及跨设备确认。代码示例将所讨论的机制隔离开来。应用程序特定的数据库和身份提供商辅助程序必须实现其旁边的合同声明。
+
+# 密码、多因素认证与通行密钥
+
+## 密码与恢复
+
+在注册时，使用维护的密码哈希库，采用 Argon2id 算法并为每个密码生成唯一的随机盐值。存储编码后的哈希，包括算法和成本参数。登录时，使用该库的验证函数，并在成本策略变更且成功登录后升级哈希。在你的服务器上对成本进行基准测试，以确保并发登录可管理。[OWASP 密码存储指南](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+
+限制尝试次数，并对未知账户和错误密码给出相同的公开响应。对于恢复流程，通过已验证通道发送短寿命、单次使用的重置链接。存储重置令牌的哈希，原子性地消耗它，通知所有者并撤销受影响的会话。否则，恢复流程可能绕过用户从登录中预期的保护。[OWASP 恢复指南](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)
+
+## 多因素认证
+
+密码和第二个 PIN 都验证知识。来自身份验证应用的基于时间的一次性密码（TOTP）增加了共享秘密的占有。服务器将代码与狭窄的时间窗口进行比对，并在接受后拒绝重用。人员仍可能在不正确的站点输入 TOTP 代码。安全密钥和通行密钥将证明绑定至依赖方。
+
+提供单次使用的恢复码，存储其哈希，并在替换因素前要求重新认证。对于敏感操作（如更改用于薪酬的银行账户），要求最近且足够强的登录。将该升级步骤与用户、会话及预期变更绑定。[OWASP MFA 指南](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html)
+
+## 通行密钥与 WebAuthn
+
+1. **注册。** 在验证账户所有者后，服务器生成新的挑战并发送注册选项。浏览器调用 `navigator.credentials.create()`。认证器创建一对密钥，该密钥对受信任方的作用域进行限制。服务器验证响应，并将凭证 ID 和公钥与账户一起存储。
+2. **登录。** 服务器发出新的挑战。浏览器调用 `navigator.credentials.get()`。认证器签署数据，将挑战与浏览器来源绑定至受信任方。指纹或设备 PIN 可本地解锁该凭证。
+3. **验证。** WebAuthn 库检查挑战、预期来源、受信任方 ID 哈希、签名、账户绑定以及所需用户存在或验证标志。消耗一次挑战并建立新的应用程序会话。
+
+服务器接收已签名的断言。生物识别信息保留在设备上。某些通行密钥可在设备间同步，因此仅持有通行密钥并不能确定是哪个物理设备进行了登录。[WebAuthn 规范](https://www.w3.org/TR/webauthn-3/)
+
+# Cookie 与服务器端会话
+
+## 理解 HTTP 无状态性
+
+HTTP 是无状态的：该协议不会自动使后续请求成为先前应用程序登录的一部分。这与传输连接无关，后者可能保持开启或复用请求。应用程序在后续请求中使用凭证以将它们与已认证会话关联。[HTTP 语义](https://www.rfc-editor.org/rfc/rfc9110.html)。
+
+## Cookie 的工作原理
+
+浏览器存储来自 `Set-Cookie` 响应的 Cookie，并在后续请求中发送符合条件的 Cookie。省略 `Domain` 将创建仅限主机的 Cookie。设置 `Domain=example.com` 也可覆盖其子域名。`Path` 根据 URL 路径过滤请求，且无法为同一来源的不同脚本提供隔离。[Cookie 作用域](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie)
+
+Cookie 是浏览器存储和传输机制，而非身份检查手段。它可以携带不透明的会话 ID 或已签名的令牌。在下述服务器端会话设计中，服务器验证凭证并将随机会话 ID 与已认证用户关联。
+
+`session` 是服务器端存储（在内存、文件或数据库中），通过唯一的会话 ID 标识并持有用户状态信息。
+
+## 浏览器如何使用会话
+
+<SketchDiagram
+  src="/static/images/authentication/session.svg"
+  alt="The app sets a session cookie after login and looks up that session before authorizing a later request."
+  width={488}
+  height={648}
+/>
+
+## 会话生命周期与扩展性
+
+登录后及权限变更后生成新鲜且不可预测的会话 ID。使旧 ID 失效。在服务器上强制执行空闲超时和绝对生命周期。仅过期 Cookie 会改变浏览器发送的内容。登出时，使服务器记录失效并使匹配的 Cookie 过期。若要注销所有设备，则撤销属于该账户的所有会话。[OWASP 会话管理](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
+
+共享存储允许任何应用实例处理下一个请求。粘性路由将浏览器送回同一实例，使会话面临该实例丢失的风险。
+
+## 同站与同源
+
+`https://app.example.com` 和 `https://api.example.com` 协议和可注册域名相同，因此属于同站。两者的主机名不同，因此属于跨源。判断是否同源时还要比较端口。
+
+对于使用 Cookie 的跨域 API 调用，浏览器客户端需要设置 `credentials: 'include'`。API 必须明确允许该请求源携带凭据，浏览器才会向客户端脚本开放响应。Cookie 作用域和浏览器隐私规则仍然适用。CORS 控制响应访问权限，因此对改变状态的操作应使用独立的 CSRF 防护机制。[带凭证的 CORS 请求](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS#requests_with_credentials)
+
+## Cookie 安全性
+
+- **HttpOnly** 阻止脚本通过 `document.cookie` 读取 Cookie。注入的脚本仍可作为用户发送请求。
+- **Secure** 限制传输至安全连接。在整个会话中使用 HTTPS。
+- **SameSite** 限制跨站 Cookie 交付。请选择与登录流程兼容的策略。身份提供商的顶层 GET 回调通常需要 `Lax` 策略来处理其临时状态 Cookie。使用框架的 CSRF 检查保护改变状态的请求，并验证请求源。[OWASP CSRF 指导](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
+
+例如，一级会话 Cookie 可能如下所示。
+
+```bash
+Set-Cookie: __Host-sessionId=RANDOM_SESSION_ID; HttpOnly; Secure; SameSite=Strict; Max-Age=3600; Path=/
+```
+
+## 浏览器凭据存储位置
+
+| 位置            | 什么能存活       | 主要权衡                                            |
+| --------------- | ---------------- | --------------------------------------------------- |
+| JavaScript 内存 | 通常是当前页面   | 刷新会丢失令牌。活跃脚本可以使用它。                |
+| 本地存储        | 刷新和浏览器重启 | 任何在源中运行的脚本都可以读取存储的 bearer token。 |
+| HttpOnly Cookie | 直到过期或移除   | 脚本无法直接读取它。自动交付需要 CSRF 防护。        |
+
+**后端为前端（BFF）** 可将 OAuth 令牌保留在服务器上。浏览器将其会话 Cookie 发送给 BFF，后者检查会话和权限，调用预定义的上游 API 并附带适当的访问令牌，仅返回所需字段。这增加了一个服务器跳数和会话存储。它还让应用有一个地方来轮换凭据并结束会话。
+
+# 访问令牌、JWT 和刷新令牌
+
+签名的访问令牌是表示已认证访问的另一种方式。它也可以携带在 Cookie 中，因此需区分凭据格式与浏览器传输方式。
+
+## 什么是令牌？
+
+一个**令牌**是一种凭证。它可能是一个服务器查找的无意义随机值，也可能是一个结构化的值，如带签名的 JWT。带签名的 JWT 可以携带声明，资源服务器可以在不加载会话记录的情况下验证这些声明。存储、吊销和授权策略仍然可能需要服务端状态。
+
+## API 如何验证访问权限
+
+<SketchDiagram
+  src="/static/images/authentication/access-token.svg"
+  alt="The issuer signs an access token. The client presents it to the API, which verifies the token and checks permission."
+  width={488}
+  height={411}
+/>
+
+无意义的令牌通常需要查找或 introspection（内省）。带签名的 JWT 在 API 拥有发行商的验证密钥时支持本地验证。立即吊销仍需一种方式来了解该凭证已不再有效。浏览器向另一个 origin 发送 Authorization header 也需要该 API 的 CORS 策略允许其进行。
+
+## JWT 结构
+
+以紧凑 JWS 格式存在的带签名 JWT 包含三个 base64url 编码段。紧凑 JWE 用于加密内容时使用五个段。本示例涵盖带签名的令牌。[JWT specification](https://www.rfc-editor.org/rfc/rfc7519)
+
+```bash
+header.payload.signature
+```
+
+### 1. Header（头部）
+
+指定算法和令牌类型：
+
+```javascript
+const header = {
+  alg: 'HS256', // HMAC-SHA256 algorithm
+  typ: 'JWT', // Token type
+}
+```
+
+### 2. Payload（载荷）
+
+包含声明（用户数据和元数据）：
+
+```js
+const payload = {
+  sub: '123456', // Subject (user ID)
+  name: 'headwindz', // User name
+  iat: 1422779638, // Issued at timestamp
+  exp: 1422783238, // Expiration timestamp
+  role: 'admin', // Custom claim
+}
+```
+
+**标准声明：**
+
+- `iss` (issuer) - 谁签发了该令牌
+- `sub` (subject) - 用户标识符
+- `aud` (audience) - 预期接收方
+- `exp` (expiration) - 过期时间
+- `iat` (issued at) - 令牌创建时间
+- `nbf` (not before) - 该令牌在此时间之前无效
+
+### 3. Signature（签名）
+
+确保令牌的完整性和真实性：
+
+```js
+// Generate signature
+const base64Header = base64UrlEncode(JSON.stringify(header))
+const base64Payload = base64UrlEncode(JSON.stringify(payload))
+const unsignedToken = `${base64Header}.${base64Payload}`
+
+// Sign with secret key
+const signature = HMAC_SHA256(secretKey, unsignedToken)
+const base64Signature = base64UrlEncode(signature)
+
+// Final token
+const token = `${base64Header}.${base64Payload}.${base64Signature}`
+```
+
+该带签名的令牌的头部和载荷对持有它的人可读。避免包含机密声明。解码令牌会告诉你它说了什么。验证确定你的服务是否应该信任它。
+
+## 令牌验证流程
+
+使用维护的 JWT 实现而不是自己比较手写 HMAC 并解码声明。例如，在 Node.js 服务中使用 `jsonwebtoken`：
+
+```js
+import { randomUUID } from 'node:crypto'
+import jwt from 'jsonwebtoken'
+
+const issuer = 'https://accounts.example.com'
+const audience = 'payroll-api'
+
+function issueAccessToken(user, session, secretKey) {
+  return jwt.sign({ kind: 'access', sid: session.id, version: user.tokenVersion }, secretKey, {
+    algorithm: 'HS256',
+    issuer,
+    audience,
+    subject: user.id,
+    jwtid: randomUUID(),
+    expiresIn: '15m',
+  })
+}
+
+function verifyAccessToken(token, secretKey) {
+  const claims = jwt.verify(token, secretKey, { algorithms: ['HS256'], issuer, audience })
+  if (
+    typeof claims === 'string' ||
+    claims.kind !== 'access' ||
+    typeof claims.exp !== 'number' ||
+    !Number.isSafeInteger(claims.version) ||
+    ![claims.sub, claims.jti, claims.sid].every(
+      (value) => typeof value === 'string' && value.length > 0
+    )
+  ) {
+    throw new Error('Invalid access token claims')
+  }
+  return claims
+}
+```
+
+该示例假设字符串 ID 和数值账户版本。服务固定其算法、发行商和接收方，并要求过期时间。HS256 至少需要使用 256 位随机生成的密钥材料。每个持有该共享密钥的验证器也可以签名令牌。当只有发行商应有签名权限时，考虑使用非对称算法。[JWA key requirements](https://www.rfc-editor.org/rfc/rfc7518#section-3.2) 和 [JWT best practices](https://www.rfc-editor.org/rfc/rfc8725.html)
+
+## 刷新令牌与令牌轮换
+
+短寿命访问令牌限制了被盗访问凭证的使用时长。刷新令牌允许客户端在不再次请求密码的情况下获取替换令牌。生命周期取决于应用程序；15 分钟访问令牌和七天刷新会话是示例选择，并非通用的安全要求。
+
+客户端必须拥有刷新凭据。服务器存储验证/吊销记录，最好使用不透明随机令牌的哈希值而非保留原始承载秘密。对于同站浏览器应用，服务器可将该凭据设置在 `HttpOnly; Secure; SameSite=Lax` Cookie 中并返回用于内存存储的访问令牌。浏览器不会从 JavaScript 设置 HttpOnly Cookie。
+
+<div className="max-sm:[&_button+span]:right-0 max-sm:[&_button+span]:left-auto max-sm:[&_button+span]:translate-x-0">
+  <Mermaid
+    chart={`sequenceDiagram
+  participant B as Browser
+  participant A as Auth server
+  participant D as Token store
+  B->>A: Login credentials over HTTPS
+  A->>D: Create refresh family and hashed token record
+  A->>B: Access token and HttpOnly refresh cookie
+  B->>A: Refresh request with cookie and CSRF protection
+  A->>D: Atomically consume old token and store replacement
+  D->>A: Rotation committed
+  A->>B: New access token and replacement refresh cookie
+  Note over A,D: Reuse of a consumed token revokes the refresh family`}
+  />
+</div>
+
+### 原子轮换合约
+
+以下是数据存储伪代码。`transaction` 必须提供行锁定或等效的比较并置保证；两个并发请求不能同时消耗同一个活跃令牌。保持已消耗的记录直到家族过期以便识别重用。
+
+```text
+refresh(request):
+    validate the request's CSRF protection and expected origin
+    require the HttpOnly refresh cookie
+    presented_hash = SHA256(cookie_value)
+    replacement = cryptographically_random_secret()
+
+    transaction:
+        old = lock token record by presented_hash
+        if missing or expired or its family is revoked:
+            outcome = REJECT
+        else if old was already consumed:
+            revoke its refresh family
+            outcome = REUSE_DETECTED
+        else:
+            mark old as consumed
+            insert hash(replacement), same family, same absolute family expiry
+            outcome = ROTATED
+    commit transaction, including any family revocation
+
+    if outcome is not ROTATED:
+        clear refresh cookie and require login
+    otherwise:
+        set replacement HttpOnly cookie
+        return a new short-lived access token
+```
+
+不要在事务中以回滚重用吊销的方式抛出异常。在客户端协调刷新请求，使标签页不会常规地与相同凭据竞争。如果轮换提交后响应丢失，旧凭据可能不再可用；请制定并文档化您的恢复策略而非盲目重试。
+
+吊销刷新令牌族可阻止进一步的刷新。已颁发的访问令牌在过期前仍可正常使用，除非资源服务器也检查吊销状态。设备元数据有助于检测异常，但指纹不是证明凭据停留在单一设备的密码学证明。[OAuth 刷新令牌重放保护](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14.2)。
+
+### 验证生命周期
+
+检查一次有效的刷新是否返回替换项，已消耗的凭据无法再次刷新，重用提交家族吊销，且两个同时的刷新不能都成功。还要检查过期、登出、缺失 Cookie、无效的 CSRF 保护和丢失响应后的恢复。这些是不同的情况，而不仅仅是接受有效的 JWT 签名。
+
+## 令牌吊销策略
+
+薪酬用户可能想吊销一个令牌、从某个浏览器登出或在丢失设备后结束所有会话。决定端点承诺哪种操作。
+
+以下服务使用上述已验证的声明。假设存储记录每个已发行令牌的 ID 直到过期并将其链接到其会话。查找检查令牌、会话和账户的组合。缺失或过期的记录将拒绝访问。数据存储故障也必须阻止访问。
+
+```js
+async function authenticate(token, secretKey, store) {
+  const claims = verifyAccessToken(token, secretKey)
+  const state = await store.getActiveLogin({
+    userId: claims.sub,
+    sessionId: claims.sid,
+    tokenId: claims.jti,
+  })
+  if (!state || state.tokenVersion !== claims.version) {
+    throw new Error('Login no longer active')
+  }
+  return claims
+}
+```
+
+- **吊销一个令牌。** 将其 `jti` 标记为非活动状态。如果刷新会话保持活跃，客户端可以获取另一个访问令牌。
+- **从该浏览器登出。** 在一个事务中，使已验证的会话无效并吊销其刷新令牌族。与轮换一起序列化此操作，以便并发刷新无法恢复会话。提交后清除浏览器 Cookie。
+- **退出所有设备。** 原子地增加账户版本并撤销所有会话和刷新令牌组。在受保护请求中检查版本，阻止旧会话使用新版本铸造新令牌。
+
+本示例结合三项检查以展示它们的交互方式。愿意接受注销后短暂延迟的服务可以跳过部分查找操作，等待已颁发的令牌过期。
+
+### 选择撤销粒度
+
+| 策略               | 存储状态                         | 撤销影响                 |
+| ------------------ | -------------------------------- | ------------------------ |
+| 令牌拒绝列表       | 直到过期的被撤销令牌哈希或标识符 | 在受检请求中拒绝该令牌   |
+| 已发行令牌允许列表 | 活动令牌标识符及其过期时间       | 拒绝移除或被撤销的标识符 |
+| 用户/会话版本      | 该范围的当前版本                 | 拒绝该范围内的旧令牌     |
+
+三者都需要当前查找，无论是直接进行还是通过具有明确新鲜度策略的缓存进行。索引可以使针对单个令牌的查找高效；针对用户的版本并不能消除咨询状态的需要。应根据注销和事件响应的需求选择范围，而不是将策略排名为普遍可扩展或不可扩展。
+
+# 使用 OAuth 和 OpenID Connect 进行联邦登录
+
+**OAuth 2.0** 提供委托授权：应用程序获得对资源的范围访问权限。**OpenID Connect (OIDC)** 在此基础上增加了身份层，并提供用于登录的 ID 令牌。Google 支持 OIDC；其他提供商可以暴露不同的身份 API。不要假设任何提供商的 OAuth 访问令牌本身就是登录断言。[OIDC Core](https://openid.net/specs/openid-connect-core-1_0.html)。
+
+## 提供商处理的内容
+
+提供商验证人员身份并获得共享个人资料数据的同意。薪酬应用程序仍然需要本地账户映射、访问规则和会话生命周期。能够使用 Google 登录的员工并不自动有权查看薪酬记录。
+
+## OAuth 2.0 流程
+
+以下示例使用机密服务器端 Web 应用程序和 Google OIDC。其后端持有客户端密钥。公共客户端（如仅浏览器运行的应用程序）不能安全地持有该密钥，而是使用其提供商支持的授权码/PKCE 流程。
+
+### 设置阶段
+
+1. 在 [Google Cloud Console](https://console.cloud.google.com/) **注册您的应用程序**
+2. **创建 OAuth 2.0 凭据**并接收：
+   - `client_id` - 您应用程序的公开标识符
+   - `client_secret` - 服务器通信的密钥
+3. **配置授权的重定向 URI**（例如，`https://yourapp.com/auth/google/callback`）
+
+### 认证流程
+
+<SketchDiagram
+  src="/static/images/authentication/oidc.svg"
+  alt="The browser carries a code back to the app. The backend exchanges it with Google and validates the ID token before starting a session."
+  width={488}
+  height={727}
+/>
+
+## 详细步骤
+
+**步骤 1：发起登录**
+
+用户在您的网站上点击“使用 Google 登录”。
+
+**步骤 2：重定向到 OAuth 提供商**
+
+该应用需要以下临时状态的服务器端会话。配置安全 Cookie 和生产环境会话存储。这些类似 Express 的片段展示了状态和 PKCE 值的存放位置；在已部署的应用中，请使用提供商维护的 OIDC 库进行发现和令牌验证。
+
+```js
+import { randomBytes, createHash } from 'node:crypto'
+
+app.get('/auth/google', (req, res) => {
+  const state = randomBytes(32).toString('base64url')
+  const codeVerifier = randomBytes(32).toString('base64url')
+  req.session.oauth = { state, codeVerifier, createdAt: Date.now() }
+
+  const query = new URLSearchParams({
+    client_id: CLIENT_ID,
+    redirect_uri: CALLBACK_URL,
+    response_type: 'code',
+    scope: 'openid profile email',
+    state,
+    code_challenge: createHash('sha256').update(codeVerifier).digest('base64url'),
+    code_challenge_method: 'S256',
+  })
+  // Persist the session before following the redirect.
+  req.session.save((error) => {
+    if (error) return res.sendStatus(500)
+    res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${query}`)
+  })
+})
+```
+
+**步骤 3：用户授权**
+
+用户登录 Google（如果尚未登录）并批准请求的权限（个人资料、邮箱等）。
+
+**步骤 4：提供商重定向并携带代码**
+
+Google 重定向回您指定的回调地址：
+
+```
+https://yourapp.com/auth/google/callback?code=AUTHORIZATION_CODE&state=RANDOM_STATE&scope=openid+profile+email
+```
+
+**步骤 5：用代码交换访问令牌**
+
+对于此机密 Web 客户端，服务器回调在交换代码前会验证并消耗状态。`codeVerifier` 从该相同会话中读取；它不是客户端密钥。然后服务器交换该代码：
+
+```js
+// Inside the server callback, before the token request:
+const pending = req.session.oauth
+delete req.session.oauth // Consume state once.
+if (
+  !pending ||
+  typeof req.query.state !== 'string' ||
+  req.query.state !== pending.state ||
+  Date.now() - pending.createdAt > 10 * 60 * 1000 ||
+  typeof req.query.code !== 'string'
+) {
+  return res.sendStatus(400)
+}
+const authorizationCode = req.query.code
+const codeVerifier = pending.codeVerifier
+// Persist state consumption even if the exchange later fails.
+await new Promise((resolve, reject) => {
+  req.session.save((error) => (error ? reject(error) : resolve()))
+})
+
+const response = await fetch('https://oauth2.googleapis.com/token', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  body: new URLSearchParams({
+    code: authorizationCode,
+    client_id: CLIENT_ID,
+    client_secret: CLIENT_SECRET,
+    redirect_uri: CALLBACK_URL,
+    code_verifier: codeVerifier,
+    grant_type: 'authorization_code',
+  }),
+})
+
+if (!response.ok) throw new Error('Token exchange failed')
+const { access_token, id_token } = await response.json()
+```
+
+**为何使用后端？** 本示例使用其服务器持有的密钥对机密客户端进行认证。授权码交换并非仅适用于后端；公开客户端可使用支持的 PKCE 流程，而无需嵌入共享密钥。
+
+**步骤 6-8：验证身份并获取个人资料数据**
+
+使用维护的 [Google/OIDC 库](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) 验证 ID 令牌的签名、颁发者、受众、过期时间及任何必需的 nonce 绑定，然后再创建登录会话。验证后的 `(issuer, sub)` 对用于标识账户；不要仅因邮箱字符串匹配就自动合并账户。如果获取 UserInfo，请验证其 `sub` 是否与已验证的 ID 令牌匹配。下面的 HTTP 调用仅展示资料检索；它不能替代这些检查。
+
+```js
+// Install google-auth-library for this Node.js example.
+import { OAuth2Client } from 'google-auth-library'
+
+const oidcClient = new OAuth2Client(CLIENT_ID)
+const ticket = await oidcClient.verifyIdToken({ idToken: id_token, audience: CLIENT_ID })
+const identity = ticket.getPayload()
+if (!identity?.sub) throw new Error('Missing verified subject')
+
+const userResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+  headers: {
+    Authorization: `Bearer ${access_token}`,
+  },
+})
+
+if (!userResponse.ok) throw new Error('UserInfo failed')
+const userData = await userResponse.json()
+if (userData.sub !== identity.sub) throw new Error('Subject mismatch')
+```
+
+**步骤 9：创建本地会话**
+
+通过已验证的颁发者和主题查找账户。要求存在员工映射或批准的注册流程。登录后再生成临时的 Express 会话，以防止预登录 ID 被重复使用。会话中间件设置安全 Cookie。
+
+```js
+const user = await accounts.findByIdentity(identity.iss, identity.sub)
+if (!user) return res.sendStatus(403)
+
+req.session.regenerate((error) => {
+  if (error) return next(error)
+  req.session.userId = user.id
+  req.session.save((saveError) => {
+    if (saveError) return next(saveError)
+    res.redirect('/payroll')
+  })
+})
+```
+
+## OAuth 作用域
+
+作用域描述应用程序请求的访问权限。下面的示例包含 OpenID Connect 和提供商特定的作用域。
+
+| 作用域    | 描述                       |
+| --------- | -------------------------- |
+| `openid`  | 请求 OpenID Connect 认证   |
+| `profile` | 基本个人资料（姓名、头像） |
+| `email`   | 电子邮件地址               |
+| `repo`    | GitHub 仓库（GitHub）      |
+
+**重要：** 仅请求您实际需要的作用域！用户不太可能授权那些请求过多权限的应用。
+
+## 安全注意事项
+
+1. 在启动登录的同一服务器会话中验证一次性状态，如上所示。浏览器 `sessionStorage` 不可由服务器端回调访问。
+2. 使用 PKCE 和提供商支持的代码流程；将机密客户端密钥保留在服务器上。
+3. 在创建应用会话之前，验证 OIDC 身份断言和主题绑定。
+4. 成功登录后，重新生成应用会话标识符，设置 Cookie 安全属性，并将登录后的重定向限制在允许的应用程序路由上。
+
+[OAuth 安全最佳当前实践](https://www.rfc-editor.org/rfc/rfc9700.html)。
+
+## 流行的 OAuth 提供商
+
+| 提供商     | 使用场景             | 文档                                                                           |
+| ---------- | -------------------- | ------------------------------------------------------------------------------ |
+| **Google** | 通用目的，广泛覆盖   | [Google OAuth](https://developers.google.com/identity/protocols/oauth2)        |
+| **GitHub** | 开发者工具，代码仓库 | [GitHub OAuth](https://docs.github.com/en/developers/apps/building-oauth-apps) |
+
+## 为何交换授权码？
+
+授权码具有短生命周期、仅用一次的特性，且绑定于客户端和重定向 URI。PKCE 进一步将赎回操作绑定为该请求生成的验证器。浏览器可以将授权码带回应用程序，而无需在重定向 URL 中放置 API 访问令牌。
+
+本示例中处理此逻辑的后台是一个客户端架构，并非每个 OAuth 流程的属性。授权码也可能泄露，因此需保护回调 URL、日志、会话绑定和令牌交换。将访问令牌和刷新凭据保留在 URL 之外。
+
+# 单点登录 (SSO)
+
+**单点登录 (SSO)** 允许用户仅认证一次即可访问多个应用程序，而无需重新输入凭据。它是一种集中式认证机制，常用于企业环境。
+
+## SSO 解决的问题
+
+想象一个拥有多个内部应用程序的大型组织：
+
+- 人力资源门户
+- 项目管理工具
+- 客户关系管理 (CRM) 系统
+
+若无 SSO，用户需要：
+
+- 为每个系统记住不同的密码
+- 分别登录每个应用程序
+- 处理跨多个平台的密码重置请求
+
+单点登录（SSO）为所有服务提供统一的认证入口（`one authentication point`），从而解决这个问题。
+
+## SSO 的工作原理
+
+每个应用程序都信任身份提供商 (IdP)。本基于票据的示例展示了当某人已登录 App A 后打开 App B 时会发生什么。
+
+<SketchDiagram
+  src="/static/images/authentication/sso.svg"
+  alt="App B relies on an existing identity provider session and validates its own ticket before setting a separate session cookie."
+  width={488}
+  height={727}
+/>
+
+### 首次访问流程
+
+1. 用户访问 `app-a.com`
+2. App A 检查用户是否有有效会话 → 无
+3. 重定向至 SSO `sso.example.com?returnUrl=app-a.com`
+4. 用户在中央 SSO 服务器进行认证（通过用户名/密码、多因素认证等）
+5. SSO 创建会话并将其存储在 `sso.example.com` 的 Cookie 中
+6. SSO 生成票据（一次性使用令牌）并重定向至 `app-a.com?ticket=xyz123`
+7. App A 与 SSO 服务器后端进行后端对后端的票据验证
+8. SSO 确认票据有效并提供用户信息
+9. App A 为用户创建会话并设置其自身的会话 Cookie
+10. 用户访问请求的资源
+
+现在用户拥有**两个活跃会话**：
+
+- 一个与 SSO 服务器 (`sso.example.com`)
+- 一个与 App A (`app-a.com`)
+
+### 访问另一个应用程序
+
+1. 用户访问 `app-b.com`
+2. App B 检查用户是否拥有有效会话 → 否
+3. 重定向至 SSO `sso.example.com?returnUrl=app-b.com`
+4. SSO 检测到现有会话（来自上述第 5 步）
+5. 无需登录！SSO 立即生成票据
+6. 重定向至 `app-b.com?ticket=abc789`
+7. App B 验证并创建其自身的会话
+8. 用户无需重新输入凭据即可访问资源
+
+## 优势与挑战
+
+**优势**
+
+- 更好的用户体验 - 用户登录一次，访问所有资源
+- 集中式安全 - 安全策略、MFA 和审计的单一入口点
+- 减少密码疲劳 - 需要记住的密码更少
+- IT 效率提升 - 更易于用户管理和访问控制
+
+**挑战**
+
+- 实施复杂性 - 需要在应用程序间进行协调
+- 安全风险 - SSO 凭据被泄露会暴露所有应用程序
+
+## 流行的 SSO 提供商
+
+| 提供商           | 使用场景             | 文档                                                                   |
+| ---------------- | -------------------- | ---------------------------------------------------------------------- |
+| Okta             | 企业身份管理         | [Okta Developer](https://developer.okta.com/)                          |
+| Auth0            | 开发者友好，可定制   | [Auth0 Docs](https://auth0.com/docs)                                   |
+| Google Workspace | 与 Google 集成的组织 | [Google Workspace 单点登录](https://support.google.com/a/answer/60224) |
+
+## SSO 描述的是体验，而非单一票据协议
+
+SSO 意味着用户在通过身份提供商认证后，无需重新输入凭据即可访问多个应用程序。它可以使用 OIDC、SAML、CAS 或其他协议来实现。上述一次性票据图是一个基于票据的概念性示例，并非 SSO 绕过授权码或客户端认证的规则。
+
+内部应用程序仍然需要经过认证的交换、受断言的边界、重定向验证以及防止重放攻击的保护。属于同一个组织并不意味着持有凭据是安全的暴露对象。在决定所需的凭据和验证步骤之前，先指明您使用的协议和客户端类型。
+
+# 二维码与跨设备登录
+
+二维码传输数据。它本身不能认证用户。在跨设备登录场景中，已认证的移动设备批准待处理的浏览器登录请求，服务器将该批准绑定到发起的浏览器。
+
+[二维码生成器](https://toolhub.run/tools/qr-generator) 和 [二维码解析器](https://toolhub.run/tools/qr-parser) 有助于检查编码的数据；切勿将访问凭据放入您打算公开显示的二维码中。
+
+## 将公共标识符与令牌获取分离
+
+使用两个边界：
+
+- 一个公开的 `qrCodeId` 标识 QR 中显示的待处理登录。
+- 一个私有的浏览器会话（不在 QR 中）负责授权轮询和消费该登录结果。
+
+经过认证的移动会话批准公共 ID。设备名称、IP 地址或浏览器指纹可为确认屏幕提供上下文，但不能证明轮询客户端是发起的浏览器。
+
+<div className="max-sm:[&_button+span]:right-0 max-sm:[&_button+span]:left-auto max-sm:[&_button+span]:translate-x-0">
+  <Mermaid
+    chart={`sequenceDiagram
+  participant B as Initiating browser
+  participant S as Server
+  participant M as Authenticated phone
+  B->>S: Create pending login in browser session
+  S->>B: Public QR ID, with private session cookie
+  M->>S: Scan public QR ID using authenticated mobile session
+  S->>M: Show requesting application and login context
+  M->>S: Explicit approval with one-time confirmation credential
+  S->>S: Bind user to pending login, enforce state and expiry
+  B->>S: Poll with private browser session cookie
+  S->>S: Atomically consume approved pending login
+  S->>B: Rotate browser session ID and establish authenticated session`}
+  />
+</div>
+
+## 服务器端状态转换
+
+以下是服务器合约的伪代码，而非完整的端点实现。浏览器端点还需要其适用的 CSRF 和源检查。
+
+```text
+create(browser_session):
+    create unpredictable public qrCodeId and a short expiry
+    bind it to browser_session.id, state = WAITING
+    return public qrCodeId; do not encode browser session secrets in the QR
+
+scan(qrCodeId, authenticated_mobile_session):
+    require WAITING, not expired, and a valid mobile login
+    bind the approving user and a one-time confirmation credential
+    set state = SCANNED
+    return login context and confirmation credential to that mobile session
+
+approve(qrCodeId, confirmation_credential, authenticated_mobile_session):
+    atomically require SCANNED, matching user/credential, and not expired
+    consume confirmation credential; set state = APPROVED
+
+consume(qrCodeId, browser_session):
+    atomically require APPROVED, not expired, and the initiating browser binding
+    set state = CONSUMED; return the approved user to the server handler
+    regenerate the browser session ID and establish the application login
+    never return a login token merely because a caller knows qrCodeId
+```
+
+同时支持显式取消和过期。在完成、取消或过期时停止浏览器轮询；轮询间隔不是安全属性。使消费操作原子化，以确保两个请求不能交换相同的批准。
+
+## 验证跨设备边界
+
+使用相同的公共 QR ID 时，不同的浏览器会话不得获取或消费已批准的登录。拒绝过期的批准、来自不同用户的确认凭据以及重复消费。测试取消功能、丢失的网络响应以及成功路径。
+
+中继或替换的二维码仍可能诱骗用户批准攻击者的浏览器。清晰显示请求的应用程序和上下文，要求明确批准，并记录扫描本身不能证明意图。临时持有凭据限制其生命周期；它不能独立证明消息来自某个物理设备。
+
+# 选择认证架构
+
+| 问题                               | 机制                            | 保留的设计工作                         |
+| ---------------------------------- | ------------------------------- | -------------------------------------- |
+| 浏览器如何携带凭据？               | Cookie                          | 主机作用域、SameSite、CSRF、安全属性   |
+| 登录如何表示？                     | 服务器会话 ID 或访问令牌        | 存储、过期、验证、撤销                 |
+| 如何断言外部身份？                 | OIDC 或其他特定提供商的登录协议 | 客户端类型、重定向/状态绑定、断言验证  |
+| 多个应用如何复用身份提供商的登录？ | SSO                             | 协议选择、每应用会话、登出作用域       |
+| 手机如何批准浏览器登录？           | 辅助二维码的跨设备流程          | 私有浏览器绑定、过期、批准和一次性消耗 |
+
+对于同站浏览器应用，除非有特定要求证明不同安排更合适，否则应从服务器管理的会话和安全 Cookie 开始。对于资源 API，应根据验证和撤销需求，在不透明令牌与签名访问令牌之间做选择。联邦认证和二维码批准可以建立这两种类型的登录；它们不能取代这些决策。
+
+# 安全最佳实践
+
+使用 HTTPS、验证输入和重定向、保护状态变更请求，并根据威胁模型对登录尝试实施速率限制。在支持的情况下，考虑使用 passkeys 或其他防钓鱼认证方式。令牌生命周期、锁定时长和重试限制是应用策略，而非固定的通用数字。
+
+在接受实现之前，测试其失败路径：过期凭据、重放攻击、登出、并发刷新、被拒绝的同意、丢失响应以及不同浏览器尝试消耗二维码批准。仅成功的登录并不能验证这些边界。
+
+# 结论
+
+对于薪酬应用，使用雇主的身份提供商为员工注册，将每个已验证的身份映射到员工记录并保持独立的应用会话。当某人打开工资单时检查所有权，并在更改支付详情前要求重新验证。当雇佣关系结束时，撤销本地会话、刷新凭据并禁用未来在该提供商的登录。

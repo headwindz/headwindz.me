@@ -1,0 +1,224 @@
+---
+title: '关于像素，你需要知道什么'
+summary: '理解物理像素、CSS 像素与设备像素比，以及它们如何影响响应式设计和无障碍体验。'
+---
+
+# 什么是像素
+
+像素（`picture element`）是位图中代表特定颜色的单个点。该术语在 Web 开发中可指代不同的概念：
+
+- **物理像素**：屏幕上的实际硬件点
+- **逻辑像素**：操作系统 (OS) 用于在不同设备上实现一致显示的抽象层
+- **CSS 像素**：与设备密度无关的 Web 开发单位
+
+## 物理像素（也称为设备像素或硬件像素）
+
+物理像素是设备屏幕上实际的硬件点。任何设备的物理像素数量都是固定的，由硬件决定。
+
+```
+One physical pixel = one hardware dot.
+```
+
+**分辨率**是指显示屏上的物理像素数量，通常表示为宽度 × 高度（例如，1920 × 1080）。更高的分辨率意味着更多的像素，从而产生更清晰的视觉效果。
+
+示例：
+
+```
+iMac (Retina 4K, 21.5-inch, 2017)
+Physical resolution: 4096 x 2304
+```
+
+关键特征：
+
+- 由屏幕硬件决定的固定数量。您无法更改设备上的物理像素数量。
+- 显示屏上最小的发光单元
+- 当您购买显示器时，技术规格中宣传的分辨率（例如，1920 × 1080）指的是物理像素
+- 密度是指每英寸的物理像素数（PPI）。更高的 PPI 意味着在相同的物理空间内拥有更多的像素，从而产生更清晰的图像。
+
+## 逻辑像素（也称为设备无关像素 `DIP`）
+
+逻辑像素是操作系统提供的一层抽象，让内容在物理像素密度不同的设备上保持相近的显示效果。操作系统根据设备特性把逻辑像素映射到物理像素。即使手机屏幕每英寸的物理像素更多，宽度为 100 个逻辑像素（`100px wide`）的元素在手机和桌面显示器上看起来也差不多大。
+
+```js
+// Get screen resolution in logical pixels
+console.log(screen.width + '×' + screen.height)
+
+// Get available screen size
+console.log(screen.availWidth + '×' + screen.availHeight)
+
+// Get window size, taking zoom level into account
+console.log(window.innerWidth + '×' + window.innerHeight)
+```
+
+### 逻辑分辨率
+
+当您在操作系统中更改分辨率（例如 `Display Settings`）时，您更改的是逻辑像素，而非物理像素。操作系统会将新的逻辑分辨率映射到相同的物理像素上，这可能导致内容看起来更大或更小。
+
+示例：iMac (Retina 4K, 21.5-inch, 2017)
+
+- 默认模式（`Default mode`）：逻辑分辨率为 `2048 × 1152`
+- 更多空间模式（`More space mode`）：逻辑分辨率为 `2304 × 1296`
+
+## CSS 像素
+
+这是一个专门为 Web 开发者创建的抽象层，用于在 CSS 和 JS 中使用（例如，`border: 1px solid black`）。它由 CSS 规范定义为与标准观看角度相关的参考像素，而非直接对应于单个硬件点。
+
+### 设备像素比率 (`DPR`)
+
+设备像素比也称 CSS 像素比，指理想视口（`ideal viewport`）中设备像素数与 CSS 像素数的比值。改变页面缩放比例（`zoom`）或把窗口移到另一台显示器时，这个值可能发生变化。例如：
+
+| 设备           | 物理分辨率  | 设备像素比率 | 逻辑分辨率  |
+| -------------- | ----------- | ------------ | ----------- |
+| iPhone 6       | 750 × 1334  | 2            | 375 × 667   |
+| iPhone X       | 1125 × 2436 | 3            | 375 × 812   |
+| iPad Pro       | 2048 × 2736 | 2            | 1024 × 1368 |
+| 三星 Galaxy S4 | 1080 × 1920 | 3            | 360 × 640   |
+
+```js
+// Get device pixel ratio
+window.devicePixelRatio
+```
+
+### CSS 像素与逻辑像素之间的关系
+
+- 在常见的手机、笔记本电脑和台式机上，浏览器通常将 1 个 CSS 像素映射到 1 个逻辑像素。因此用 `CSS px` 表示的视口和布局尺寸，与操作系统的逻辑尺寸（`the operating system's logical size`）一致。
+- 它们在浏览器缩放时会发生分歧。缩放改变了每个 CSS 像素使用的物理像素数量。逻辑像素通常不会改变。因此，在缩放状态下，`1px CSS px`可以代表不同的屏幕显示量，而 `1 logical px`则保持不变。
+
+## 像素概念之间的比较
+
+| 方面     | CSS 像素                                          | 逻辑像素                                        | 物理像素     |
+| :------- | :------------------------------------------------ | :---------------------------------------------- | :----------- |
+| 范围     | Web（HTML/CSS/JS）                                | 操作系统/平台（原生应用，有时是浏览器内部组件） | 硬件         |
+| 定义     | CSS 规范；参考像素                                | 平台定义的与设备无关的单位                      | 实际发光点   |
+| 可见位置 | `width:200px`, `window.innerWidth`                | 原生 UI、`screen.width`                         | 显示规格     |
+| 缩放     | 浏览器缩放改变了映射到 1 CSS 像素的物理像素数量。 | 通常不受浏览器缩放影响（操作系统级别）。        | 由硬件固定。 |
+
+## 每英寸像素数（PPI）
+
+像素密度（也称为屏幕密度或显示密度）衡量给定物理区域内**物理像素**的密度。PPI 是一个物理测量值，通常不直接影响 CSS 布局，但对理解显示质量至关重要。更高的 PPI 意味着更清晰的显示，这就是为什么 Retina 和高 DPR 屏幕看起来如此清晰的原因。
+
+# 视口
+
+## 布局视口
+
+浏览器以这个视口为基准计算 CSS 布局，并用它容纳布局内容。
+
+## 视觉视口
+
+用户当前正在看到的网站区域。用户可以通过缩放进出来操纵视觉视口，而不会影响布局视口。
+
+## 理想视口
+
+适合该设备的布局视口尺寸。
+
+```html
+<!-- ✅ Correctly set viewport so CSS pixels match device-independent pixels -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+<!-- ❌ NEVER disable user scaling - violates WCAG accessibility guidelines -->
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+/>
+```
+
+第一个 meta 标签指示浏览器使布局视口匹配理想视口（即`device-width`）。**永远不要**使用 `user-scalable=no`或限制性`maximum-scale`值，因为这会阻止低视力用户缩放并违反 WCAG 2.1 成功标准 1.4.4。
+
+# 缩放
+
+页面缩放和捏合缩放影响不同的坐标系。页面缩放改变了代表 CSS 像素的设备像素数量，通常还会改变`window.devicePixelRatio`。CSS 像素中的布局视口也会随之变化。
+
+捏合缩放会放大视觉视口，而不会改变 CSS 像素尺寸或 DPR。当需要可见区域或其缩放比例时，请使用`window.visualViewport`。`screen.width`不能替代当前的布局或视觉视口。参见[devicePixelRatio 和缩放](https://developer.mozilla.org/en-US/docs/Web/API/Window/devicePixelRatio)。
+
+# CSS 单位和可访问性
+
+虽然 `px`（像素）是最直观的 CSS 单位，但它们无法随用户的字体大小偏好进行缩放。这是一个关键的无障碍问题。
+
+## 像素 (`px`)
+
+`px` 单位是面向 Web 开发者的抽象概念。它并非物理像素，而是一种独立于设备 DPR 的标准测量单位。在实践中，它是我们最具体的单位，适用于许多布局属性。
+
+## Em (`em`)
+
+设置外边距等属性时，`em` 相对于当前元素计算后的字号。设置 `font-size` 本身时，它相对于继承来的字号，所以多层嵌套的相对字号会逐层叠加。
+
+```css
+.paragraph {
+  font-size: 16px;
+  margin-bottom: 1.5em; /* 24px */
+}
+```
+
+`em` 的挑战在于它会累积：如果父元素具有 `font-size: 0.9em` 且子元素具有 `font-size: 1.25em`，你需要将它们相乘以获得实际大小。
+
+## Rem (`rem`)
+
+`rem`（`Root em`）始终以根元素 `<html>` 的字号为基准，避免了逐层叠加的问题。
+
+```css
+html {
+  font-size: 100%; /* Preserve the browser/user default. */
+}
+
+h1 {
+  font-size: 2rem; /* 32px when the root computes to 16px. */
+}
+```
+
+## 无障碍性：字体缩放与缩放
+
+视力障碍用户可以通过两种方式增加文本大小：
+
+1. **浏览器缩放**（使用 `Ctrl/Cmd and +` 快捷键或在 `settings` 中调整）：所有内容都会缩放，包括使用 `px` 设置的值。WCAG 要求网站在放大至 200% 时仍能正常使用。
+2. **默认字体大小**（浏览器设置）：仅影响使用相对单位（`rem`、`em`、`%`）的元素。这对于依赖持久字体缩放而非针对每个站点进行缩放的用户至关重要。
+
+**问题**：`px` 值不尊重用户的默认字体大小设置，破坏了依赖此功能的用户的无障碍性。
+
+```css
+/* ❌ Bad: ignores user font size preference */
+p {
+  font-size: 16px;
+}
+
+/* ✅ Good: respects user font size preference */
+p {
+  font-size: 1rem;
+}
+```
+
+# 最佳实践
+
+## 何时使用每个单位
+
+- **使用 `rem`**：应随用户偏好缩放的排版、间距和组件尺寸
+- **使用 `px`**：固定的装饰元素（边框、阴影），媒体查询中的断点
+- **避免在以下情况使用 `px`**：字体大小，应适应文本大小的容器
+
+## 测试不同的像素密度
+
+现代浏览器提供工具来测试您的网站在不同设备上的外观：
+
+```js
+// Test responsive images
+console.log('Screen width:', window.screen.width)
+console.log('Viewport width:', window.innerWidth)
+console.log('DPR:', window.devicePixelRatio)
+console.log('Effective pixel width:', window.innerWidth * window.devicePixelRatio)
+```
+
+**Chrome DevTools**：打开 DevTools → 切换设备工具栏 → 选择不同设备以测试各种 DPR（1x、2x、3x）
+
+## 常见陷阱
+
+1. **固定的像素宽度**：破坏响应式设计。使用相对单位或最大宽度代替
+2. **忽略用户的字体大小**：始终通过更改浏览器默认字体大小进行测试（而不仅仅是缩放）
+3. **Retina 上的低分辨率图像**：通过 `srcset` 提供 2x 图像以获得清晰的视觉效果
+
+```html
+<!-- Responsive images for different DPRs -->
+<img src="image.jpg" srcset="image.jpg 1x, image@2x.jpg 2x, image@3x.jpg 3x" alt="Description" />
+```
+
+# 结论
+
+理解像素不仅仅是记住定义——它关乎做出能提升用户体验和可访问性的战略决策。使用 `rem` 用于排版和可扩展组件，使用 `px` 用于固定装饰元素，并始终在不同字体大小和缩放级别下进行测试。借助通过 `srcset` 实现的响应式图像、正确的视口配置以及深思熟虑的单位选择，你可以构建对所有人都表现出色的 Web 体验。

@@ -1,5 +1,7 @@
 'use client'
 
+import ChineseSearch from './ChineseSearch'
+import { useLocale } from './LocaleProvider'
 import { useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { SearchProvider as PlinySearchProvider, type SearchConfig } from 'pliny/search'
@@ -29,6 +31,7 @@ export default function SearchProvider({ children }: { children: React.ReactNode
       })),
     [router]
   )
+  if (useLocale() === 'zh-CN') return <ChineseSearch>{children}</ChineseSearch>
   const searchConfig = siteMetadata.search as SearchConfig
 
   return (

@@ -53,6 +53,15 @@ Environment variables are optional for basic local development. For integrations
 | `public/static/`                                 | Images and blog assets                      |
 | `scripts/`                                       | Demo runtime and RSS generation             |
 
+## Languages
+
+English uses the original URLs. Simplified Chinese uses the same paths under `/zh-CN`, such as `/zh-CN/projects`. Keep the older `/zh` redirects intact. The language menu preserves the page, query string and URL fragment.
+
+- Edit shared interface text in `data/i18n/index.ts`. The same directory groups project descriptions, search labels, preview copy and AI resource messages by feature.
+- Keep English posts in `data/blog/`. Add the Chinese edition at the same relative path in `data/zh-CN/` with a translated `title`, `summary` and MDX body. Translate the complete article, preserving the original heading hierarchy, examples, tables, diagrams, links and demo references.
+- Both editions use the English post's slug, dates, tags, visibility and featured status. A missing translation falls back to English. The Chinese search index at `/zh-CN/search.json` uses the same collection as the Chinese blog.
+- Edit the profile in `data/authors/default.mdx` and `data/authors/zh-CN.mdx`. Check both languages with `pnpm dev`.
+
 ## Writing a post
 
 Create `data/blog/my-post.mdx` for `/blog/my-post`. Keep categories as directories. For example, `data/blog/cheatsheet/my-post.mdx` maps to `/blog/cheatsheet/my-post`.
@@ -88,7 +97,7 @@ Update `data/siteMetadata.js` to change the site title, URL, social links, theme
 
 Update `next.config.js` when changing image domains, redirects, or the Content Security Policy. Styling is configured in `css/tailwind.css`.
 
-The site publishes in English. Permanent redirects in `next.config.js` send legacy `/zh` URLs to the same path without the locale prefix. The former `/zh/search.json` endpoint redirects to the English search index.
+Permanent redirects in `next.config.js` send legacy `/zh` URLs to the same path without the locale prefix. The former `/zh/search.json` endpoint redirects to the English search index.
 
 ## Adding an interactive demo
 
@@ -108,7 +117,7 @@ For application changes, run `pnpm lint`, `pnpm build`, and `pnpm exec tsc --noE
 
 Deploy with a Next.js-compatible Node.js runtime. Although `next.config.js` supports `EXPORT`, live demo previews require the Node.js API handler and cannot run on static-only hosting. `BASE_PATH` and `UNOPTIMIZED` are also supported flags; the editor currently uses an absolute `/api/demo-preview` URL, so verify it before deploying under a subpath.
 
-The root document and default metadata live in `app/layout.tsx`. Routes can define their own metadata using `app/seo.tsx`. Sitemap and robots routes live in `app/`. `scripts/postbuild.mjs` generates RSS feeds after the production build.
+The root document and default metadata live in `app/[lang]/layout.tsx`. Routes can define their own metadata using `app/seo.tsx`. Sitemap and robots routes live in `app/`. `scripts/postbuild.mjs` generates RSS feeds after the production build.
 
 ## Attribution
 

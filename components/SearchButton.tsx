@@ -1,18 +1,27 @@
+'use client'
+import { ChineseSearchButton } from './ChineseSearch'
+import { useLocale, useMessages } from './LocaleProvider'
 import { AlgoliaButton } from 'pliny/search/AlgoliaButton'
 import { KBarButton } from 'pliny/search/KBarButton'
 import siteMetadata from '@/data/siteMetadata'
 
 const SearchButton = () => {
+  const lang = useLocale()
+  const { nav } = useMessages()
   if (
     siteMetadata.search &&
     (siteMetadata.search.provider === 'algolia' || siteMetadata.search.provider === 'kbar')
   ) {
     const SearchButtonWrapper =
-      siteMetadata.search.provider === 'algolia' ? AlgoliaButton : KBarButton
+      lang === 'zh-CN'
+        ? ChineseSearchButton
+        : siteMetadata.search.provider === 'algolia'
+          ? AlgoliaButton
+          : KBarButton
 
     return (
       <SearchButtonWrapper
-        aria-label="Search"
+        aria-label={nav.search}
         className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md hover:bg-gray-100 dark:hover:bg-gray-900"
       >
         <svg

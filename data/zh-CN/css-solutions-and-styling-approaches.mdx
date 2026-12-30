@@ -1,0 +1,294 @@
+---
+title: 'CSS 方案与样式组织方式'
+summary: '比较 BEM、CSS Modules、以 styled-components 为例的 CSS-in-JS，以及原子化 CSS，了解它们各自的适用场景。'
+---
+
+# 引言
+
+CSS 架构决定了团队如何命名样式、限制意外冲突并应用共享的设计价值观。本文通过比较各机制及其对团队的工作负担，对比了 BEM、CSS Modules、运行时 CSS-in-JS 和工具类。
+
+# BEM（块、元素、修饰符）
+
+BEM 是 `Block, Element, Modifier`（块、元素、修饰符）的缩写。它是一套组织 CSS 的命名约定（`naming convention`）和方法，鼓励开发者以模块为单位设计样式。
+
+## BEM 的工作原理
+
+BEM 在模块和块级别对样式进行作用域限制，而非在全局样式表作用域中。这是一个变革性的突破，因为您可以更改模块的样式而无需担心破坏页面上的其他部分。请注意，**BEM 是一种约定，而非工具或库。它依赖于开发人员遵循命名规则来维护样式组织并防止冲突。**
+
+结构如下：
+
+- **块（Block）**：一个可独立存在的实体，本身具有意义（例如 `button`、`card`、`header`）
+- **元素（Element）**：块的一部分，无独立意义（例如 `header__logo`、`button__text`）
+- **修饰符（Modifier）**：附加在块或元素上的标志，用于更改外观或行为（例如 `button--primary`、`card--featured`）
+
+## 示例
+
+```css
+/* Block */
+.card {
+  padding: 16px;
+  border-radius: 8px;
+}
+
+/* Element */
+.card__title {
+  font-size: 20px;
+  margin-bottom: 8px;
+}
+
+.card__body {
+  font-size: 14px;
+  color: #666;
+}
+
+/* Modifier */
+.card--featured {
+  border: 2px solid gold;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.card__title--featured {
+  color: #d4af37;
+}
+```
+
+```html
+<!-- Usage -->
+<div class="card card--featured">
+  <h2 class="card__title card__title--featured">Featured Post</h2>
+  <p class="card__body">This is an important post...</p>
+</div>
+```
+
+## 优势
+
+- 清晰的命名约定可防止 **命名冲突**
+- 易于理解结构和层次关系
+- 适用于任何 CSS 预处理器
+- **无需构建工具**
+
+## 劣势
+
+- 类名冗长
+- 依赖开发人员的自律
+- 可能变得重复
+- 工具层面无法强制 CSS 作用域
+
+# CSS Modules
+
+CSS Modules 通过将 CSS 默认为局部来解决问题。当您导入 CSS 模块时，类名被限制在模块内，不会泄漏到应用程序的其他部分。
+
+## CSS Modules 的工作原理
+
+每个 CSS 文件都成为一个具有局部作用域类名的模块。**构建过程**生成 **唯一的类名**，以防止跨应用程序的冲突。
+
+```css
+/* Button.module.css */
+.button {
+  padding: 12px 24px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.primary {
+  background-color: #0070f3;
+  color: white;
+}
+
+.secondary {
+  background-color: #e5e5e5;
+  color: #333;
+}
+```
+
+```jsx
+// Button.tsx
+import styles from './Button.module.css'
+
+export default function Button({ variant = 'primary', children }) {
+  return <button className={`${styles.button} ${styles[variant]}`}>{children}</button>
+}
+```
+
+## 作用域如何工作
+
+当您构建应用程序时，CSS Modules 会转换类名：
+
+```css
+/* Compiled output */
+.Button_primary__a1b2c {
+  background-color: #0070f3;
+  color: white;
+}
+```
+
+重写局部类名可防止意外的类名冲突。全局选择器、继承和正常的级联规则仍可影响这些元素。
+
+## 优势
+
+- 在 `build` 级别实现 **真正的样式作用域**
+- 构建生成的名称避免了局部类之间的冲突
+- 与组件配合良好
+- 对熟悉 CSS 的开发人员来说易于理解
+
+## 劣势
+
+- 需要构建工具的支持
+- 导入样式的学习曲线较陡
+- 动态类组合可能冗长
+
+# CSS-in-JS
+
+`styled-components` 等 CSS-in-JS 库允许你在 JavaScript 中直接编写 CSS。它们提供组件级样式，具备自动关键 CSS 提取和动态样式能力。
+
+## styled-components 的工作原理
+
+styled-components 为每个样式化组件生成唯一的类名，并把样式直接注入 DOM。样式的作用域限定在组件内部，还可以根据传入的属性**动态**变化。
+
+```jsx
+import styled from 'styled-components'
+
+const StyledButton = styled.button`
+  padding: 12px 24px;
+  border-radius: 4px;
+  cursor: pointer;
+
+  background-color: ${(props) => (props.primary ? '#0070f3' : '#e5e5e5')};
+  color: ${(props) => (props.primary ? 'white' : '#333')};
+
+  &:hover {
+    opacity: 0.9;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+`
+
+export default function Button({ primary, disabled, children }) {
+  return (
+    <StyledButton primary={primary} disabled={disabled}>
+      {children}
+    </StyledButton>
+  )
+}
+```
+
+## 高级特性
+
+styled-components 支持在组件层面扩展已有样式，也可以把不同样式组合起来：
+
+```jsx
+const BaseCard = styled.div`
+  padding: 16px;
+  border-radius: 8px;
+  background: white;
+`
+
+const FeaturedCard = styled(BaseCard)`
+  border: 2px solid gold;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+`
+
+// Using it in a component
+function PostCard({ featured, title, excerpt }) {
+  const CardComponent = featured ? FeaturedCard : BaseCard
+  return (
+    <CardComponent>
+      <h2>{title}</h2>
+      <p>{excerpt}</p>
+    </CardComponent>
+  )
+}
+```
+
+## 优势
+
+- 真正的组件级作用域
+- 基于组件 props 的**动态**样式
+- 样式的完整 JavaScript 能力
+- 无类名冲突
+
+## 劣势
+
+- 运行时开销更大（样式在运行时添加）
+- JavaScript 包体积增加
+- 大型应用的性能影响
+- 不熟悉 JS-in-CSS 的开发人员的学习曲线
+- SSR 场景下的复杂性
+
+# 原子 CSS
+
+原子 CSS（也称为 Utility-First CSS）采用不同的方法：与其创建语义化的组件类，不如使用小型、单一用途的工具类。`tailwind` 等框架推广了这种方法。
+
+原子 CSS 本质上与内联样式相似，即你将样式限制在极小的范围内，但它解决了内联样式的几个问题：
+
+## 内联样式的问题
+
+内联样式具有高 CSS 特异性，难以被覆盖。它们不支持伪类（`:hover`、`:focus`）或伪元素（`::before`、`::after`），从而限制了其能力。
+
+## 原子 CSS 如何解决此问题
+
+原子 CSS 使用微小且可复用的工具类进行组合：
+
+```html
+<!-- Instead of writing custom CSS -->
+<div class="flex items-center justify-between rounded-lg bg-white p-4 shadow-md">
+  <h2 class="text-lg font-bold text-gray-900">Post Title</h2>
+  <button class="rounded bg-blue-500 px-4 py-2 text-white hover:bg-blue-600">Read More</button>
+</div>
+```
+
+配合构建流程，仅包含你使用的工具类进入最终 CSS。这种方法：
+
+- **支持伪类**：`hover:bg-blue-600`、`focus:outline-none`
+- **特异性更低**：易于使用修饰符覆盖工具类
+- **作用域更小**：每个工具类仅影响你显式应用的部分
+- **一致的设计系统**：工具类的值来自预定义的主题
+
+## 原子 CSS 的实际应用
+
+```html
+<!-- Tailwind CSS example -->
+<button
+  class="rounded-lg bg-blue-500 px-6 py-2 text-white transition-colors hover:bg-blue-600 focus:ring-2 focus:ring-blue-300 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+>
+  Click me
+</button>
+```
+
+## 优势
+
+- 无命名冲突
+- 易于维护设计一致性
+- **极小的 CSS 输出（仅打包使用的工具类）**：原子 CSS 框架使用构建时扫描来检测哪些工具类实际上被用于你的标记。这意味着只有你应用的工具的 CSS 才会包含在最终 CSS 文件中。对于大型应用，这可能导致与其他方法相比显著**更小**的 CSS 包，其中未使用的选择器仍可能被包含。这带来了更快的加载时间和更好的性能，特别是在移动设备上。
+- **更容易查找源代码**：当搜索样式应用位置时，您可以直接在代码库中搜索工具类名称。例如，搜索 `hover:bg-blue-600` 会立即显示所有使用该样式的组件。这是因为工具类名称直接位于您的 HTML/JSX 中。相比之下，其他方法通常使用 `less/sass` 预处理器、CSS 文件或 styled component 定义，这要求您通过多个文件进行搜索并理解样式表的结构，以找到特定样式的定义或应用位置。借助 Atomic CSS，类名与其效果之间的关系是明确且直接的，这使得在代码库中追溯样式来源变得容易得多。
+- **明确的局部样式**：读者可以在标记旁边看到选定的工具类。这有助于代码审查。
+
+## 缺点
+
+- 冗长的 HTML 标记
+- 对工具类名称的学习曲线陡峭
+- 样式与标记紧密耦合
+- 不熟悉 Atomic CSS 的开发人员难以阅读 HTML
+- **完整的类名必须对扫描器可见**：像 `const colors = { primary: 'bg-blue-500', danger: 'bg-red-500' }` 这样的静态映射在源被扫描时有效，包括 `className={colors[theme]}`。构建如 `bg-${color}-500` 这样的片段不会暴露完整的类名。对于 Tailwind v4，应显式注册缺失的源或在适当时使用 `@source inline(...)`。Tailwind v3 使用其 content/safelist 配置。参见 [class detection](https://tailwindcss.com/docs/detecting-classes-in-source-files)。
+
+# 根据约束进行选择
+
+| 方法             | 它如何组织样式               | 团队仍负责管理的内容                 |
+| ---------------- | ---------------------------- | ------------------------------------ |
+| BEM              | 共享的类命名约定             | 命名纪律、全局级联、未使用的样式     |
+| CSS Modules      | 为本地类生成构建生成的名称   | 组合、全局规则、继承的样式           |
+| 运行时 CSS-in-JS | 从组件定义和 prop 生成的样式 | 运行时成本、服务端渲染、特定库的集成 |
+| 工具类           | 在标记中组合的小类           | 主题约定、源扫描、可读的组件边界     |
+
+希望拥有带本地名称的普通样式表的团队可以从 CSS Modules 开始。希望共享工具类词汇表的团队可以使用带有分词化主题的 Tailwind。运行时 CSS-in-JS 可以表达依赖于 prop 的样式，但其交付和服务端渲染成本需要衡量。当团队能够维护该约定时，BEM 无需构建步骤即可工作。
+
+这些方法可以共存。选择在约定或工具解决具体维护问题的边界处，并在代表性组件中比较构建输出和编辑工作流程。
+
+# 结论
+
+BEM 组织名称，CSS Modules 隔离本地类名，运行时 CSS-in-JS 将样式连接到组件逻辑，而工具类在标记语言中组合样式。每种方法都改变了样式工作发生的位置以及团队必须维护的约定。
+
+从您当前方法未能解决的实际问题开始尝试。在一个代表性组件上试用替代方案，检查生成的输出和渲染成本，并判断其他开发者修改它的容易程度。选择能让这些日常变更更清晰的方法。

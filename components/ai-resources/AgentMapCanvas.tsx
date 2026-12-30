@@ -1,4 +1,7 @@
 'use client'
+import { messages } from '@/data/i18n'
+import { useLocale } from '@/components/LocaleProvider'
+import { resourceMessages } from '@/data/i18n/resources'
 
 /* The map is a custom keyboard-operated application with native topic buttons inside. */
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex */
@@ -10,6 +13,9 @@ type View = { x: number; y: number; scale: number }
 const clampScale = (scale: number) => Math.max(0.2, Math.min(2.5, scale))
 
 export default function AgentMapCanvas({ children }: { children: ReactNode }) {
+  const lang = useLocale()
+  const t = resourceMessages(lang)
+  const { diagram } = messages(lang)
   const viewport = useRef<HTMLDivElement>(null)
   const view = useRef<View>({ x: 0, y: 0, scale: 1 })
   const [camera, setCamera] = useState(view.current)
@@ -85,7 +91,7 @@ export default function AgentMapCanvas({ children }: { children: ReactNode }) {
       <div
         ref={viewport}
         role="application"
-        aria-label="Interactive AI agent map"
+        aria-label={t.canvas}
         tabIndex={0}
         className={`relative h-[85dvh] min-h-[600px] touch-none overflow-hidden rounded-b-2xl bg-[radial-gradient(circle,var(--journal-rule)_0.7px,transparent_1px),radial-gradient(ellipse_at_center,var(--notebook-note),var(--journal-paper)_72%)] bg-size-[24px_24px,100%_100%] select-none lg:h-[1000px] ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
         onPointerDown={(event) => {
@@ -195,24 +201,24 @@ export default function AgentMapCanvas({ children }: { children: ReactNode }) {
       </div>
       <div
         className="absolute top-3 right-3 flex items-center gap-1 rounded-xl border border-[var(--journal-rule)] bg-[var(--journal-card)] p-1 text-[var(--journal-ink)] shadow-lg sm:top-5 sm:right-5"
-        aria-label="Map controls"
+        aria-label={t.controls}
         role="group"
       >
         <button
           type="button"
-          aria-label="Zoom out"
+          aria-label={diagram.zoomOut}
           disabled={camera.scale <= 0.2}
           onClick={() => zoom(1 / 1.25)}
           className="grid size-11 place-items-center rounded hover:bg-[var(--notebook-mark)] disabled:cursor-default disabled:opacity-40"
         >
           <Minus size={18} />
         </button>
-        <output className="min-w-12 text-center text-xs tabular-nums" aria-label="Zoom level">
+        <output className="min-w-12 text-center text-xs tabular-nums" aria-label={t.zoom}>
           {Math.round(camera.scale * 100)}%
         </output>
         <button
           type="button"
-          aria-label="Zoom in"
+          aria-label={diagram.zoomIn}
           disabled={camera.scale >= 2.5}
           onClick={() => zoom(1.25)}
           className="grid size-11 place-items-center rounded hover:bg-[var(--notebook-mark)] disabled:cursor-default disabled:opacity-40"
@@ -221,8 +227,8 @@ export default function AgentMapCanvas({ children }: { children: ReactNode }) {
         </button>
         <button
           type="button"
-          aria-label="Fit map"
-          title="Fit map (0)"
+          aria-label={t.fit}
+          title={t.fit + ' (0)'}
           onClick={fit}
           className="grid size-11 place-items-center rounded hover:bg-[var(--notebook-mark)]"
         >

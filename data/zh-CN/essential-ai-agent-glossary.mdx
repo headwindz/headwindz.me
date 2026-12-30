@@ -1,0 +1,847 @@
+---
+title: 'AI 智能体核心术语表'
+summary: '通过实例区分模型与智能体、工具与技能、工作流与编排，掌握学习 AI 智能体需要的核心概念。'
+---
+
+模型、工具、技能和运行框架各有分工。设计系统时，需要明确谁来决定下一步操作、哪一层软件负责执行，以及在哪里验证结果。
+
+本文梳理这些职责，以及上下文如何在各部分之间传递。不同实现和厂商对职责边界的划分各不相同，下面的定义是便于讨论的约定。完整的协作示例见 [AI 智能体与运行框架](/blog/ai-agents-and-harnesses-from-tool-loops-to-reliable-systems)。
+
+# 核心构建块
+
+## 1. 大语言模型 (LLMs)
+
+### 什么是 LLM？
+
+一个**大语言模型 (LLM)** 根据提供的上下文预测词元的分布。生成过程根据解码策略从该分布中选择词元。它并不总是选择概率最高的词元：
+
+$$P(w_t \mid w_1, w_2, \dots, w_{t-1})$$
+
+许多语言模型使用 Transformer 解码器。一些使用稠密层，而混合专家模型将词元路由到专家子集。两者都能从不完整证据中生成合理的回答。对于关于公司差旅政策的问题，模型需要访问适用于该行程的政策。
+
+关键的是，LLM 是**被动的、无状态的且计算受限的**：
+
+- **被动**：LLM 仅在 `invoked` 时执行。它不会发起动作、维护后台进程或自行唤醒。
+- **无状态**：模型在 API 请求之间没有记忆。下一次推理需要由周围应用程序提供的相关上下文。API 可能保留对话状态或缓存输入，但这些是 `service/runtime features` 而非模型权重中的持久化记忆。
+- **计算受限**：模型在 `inference` 期间执行计算，但它不会独立执行应用程序代码或检索外部状态。主机必须提供工具并返回它们的观察结果。
+
+```typescript
+// Minimal LLM invocation: pure text in, text out
+import { generateText } from 'ai'
+import { openai } from '@ai-sdk/openai'
+
+const { text } = await generateText({
+  model: openai('gpt-4o'),
+  prompt: 'Summarize the differences between optimistic and pessimistic locking in SQL databases.',
+})
+```
+
+### 何时使用原始 LLM
+
+当任务是自包含、无状态且严格限制为语言转换时使用原始 LLM：
+
+- 文本摘要、情感分析和风格迁移
+- 从非结构化输入中提取实体到结构化 JSON 模式
+- 在人类语言或代码方言之间进行翻译
+- 单轮推理（`Single-turn reasoning`），或根据给定的静态文本回答问题
+
+---
+
+## 2. 工作流
+
+### 什么是工作流？
+
+一个**工作流**遵循应用程序定义的控制流，例如 `pipeline` 或 `state machine`。其步骤可以调用模型、根据结果分支或重试。代码限制了可能的路径。输出、延迟和成本仍可能因每次运行所采取的步骤而有所不同。
+
+| 维度           | 工作流                       | 自主智能体              |
+| :------------- | :--------------------------- | :---------------------- |
+| **控制流**     | 应用程序定义的图/状态机      | 模型驱动的 `ReAct` 循环 |
+| **确定性**     | 已定义控制路径。输出可能不同 | 低（每次运行路径可变）  |
+| **延迟与成本** | 受配置的步骤和限制约束       | 随动作和循环限制而变化  |
+| **灵活性**     | 僵化，仅处理预期路径         | 涌现式，解决新颖路径    |
+| **故障模式**   | 步骤错误或模型输出不正确     | 模型幻觉/无限循环       |
+
+<SketchDiagram
+  src="/static/images/ai-concepts/document-workflow.svg"
+  alt="OCR and chunking prepare the raw document for LLM extraction. Schema validation sends valid records to the database and invalid records to human review."
+  width={800}
+  height={565}
+/>
+
+### 何时使用工作流
+
+为具有高吞吐量、关键业务且需严格合规要求的流程使用工作流：
+
+- 发票处理与身份验证（KYC）文档验证管道
+- 将非结构化文本转换为表格数据库的 ETL 管道
+- CI/CD 构建和自动部署管道
+- 在需要不变执行序列以保证可审计性的受监管流程中
+
+---
+
+## 3. 工具
+
+### 什么是工具？
+
+**工具**通过模型可请求调用的接口提供能力。接口通常包含名称、描述和输入模式。工具可以执行确定性的算术运算、查询不断变化的外部状态，或调用另一个模型（`call another model`）。工具有明确的接口，并不意味着输出一定是确定的。
+
+工具调用是一项请求。运行时（`runtime`）会先校验参数和调用者的权限（`the caller’s permission`），然后才执行请求。下面用一份虚构的差旅政策演示简化的交互过程。即使有多个请求尚未完成，运行时也能根据 ID 将结果与相应请求配对。
+
+```json
+[
+  { "role": "user", "content": "What is the hotel limit for Paris in June 2026?" },
+  {
+    "role": "assistant",
+    "tool_calls": [
+      {
+        "id": "call_17",
+        "type": "function",
+        "function": {
+          "name": "lookup_lodging",
+          "arguments": "{\"city\":\"Paris\",\"month\":\"2026-06\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "call_17",
+    "content": "{\"policyId\":\"TR-6\",\"nightlyEUR\":180}"
+  },
+  { "role": "assistant", "content": "Policy TR-6 allows €180 per night in Paris for June 2026." }
+]
+```
+
+首次推理以工具请求结束。应用程序解析参数，执行查找并将结果追加。第二次推理现在可以回答问题。不同提供商使用不同的消息格式。[函数调用](https://platform.openai.com/docs/guides/function-calling)
+
+### 工具定义是否应放在系统提示中？
+
+您可以单独传递`tools`。在每个工具的描述中说明其目的，在其输入模式中列出其接受的参数。使用系统指令来规定跨所有调用的规则，例如“如果缺少旅行月份则请求该月份。在引用限额前始终检查当前政策。”
+
+例如，当您向 [Vercel AI SDK](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling) 传递`tools: { lookup_lodging }`时，提供商适配器会以提供商的工具格式发送名称、描述和模式。JavaScript `execute` 函数保留在您应用程序中。如果模型请求该工具，SDK 将验证输入并默认运行提供的处理程序。没有处理程序时，您的代码可以单独处理请求。
+
+使工具可用会让模型自由跳过它。如果每次报价都需要重新查找，请在生成报价前在您的工作流中运行该查找。在服务读取政策的地方强制执行访问检查。
+
+### 结构化输出与工具调用
+
+如果下一步是填充费用表，请请求带有 `policyId`、`currency` 和 `nightlyLimit` 字段的**结构化输出**。工具调用要求应用程序执行某项操作。而结构化响应则让应用程序能够解析结果。两者均可使用 `schema`。有效的数字仍可能来自过期的策略，因此需单独检查生效日期和来源。
+
+### 工具解锁的能力
+
+- **实时信息检索**：访问实时网络数据、私有数据库或内部 API。
+- **确定性计算**：将数学运算、密码学哈希或排序委托给原生运行时，而非依赖 token 近似值。
+- **状态修改**：写入文件、部署云基础设施、发出 GitHub 拉取请求或发送事务性警报。
+
+此 [AI SDK](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling) 使用固定测试数据，因此您无需服务账户即可尝试它。生产环境下的查找会将查询范围限制为已登录员工，并检查策略日期。
+
+```ts
+import { tool } from 'ai'
+import { z } from 'zod'
+
+export const lookupLodging = tool({
+  description: 'Look up a monthly hotel limit for a city.',
+  inputSchema: z.object({
+    city: z.string(),
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  }),
+  execute: async ({ city, month }) => {
+    if (city === 'Paris' && month === '2026-06') {
+      return { policyId: 'TR-6', nightlyEUR: 180 }
+    }
+    return { error: 'No matching policy in this fixture' }
+  },
+})
+```
+
+### 何时使用工具
+
+每当 agent 或 LLM 需要时，就暴露工具：
+
+- 模型知识截止后会发生变化的动态数据
+- 无法容忍幻觉的确切算术或领域逻辑
+- 对外部软件生态系统的读写访问权限
+
+---
+
+## 4. 上下文工程
+
+**上下文工程**是应用程序决定每次调用时向模型提供什么内容的方式。当 agent 工作时，其指令、对话历史、工具输出和检索到的文档会在有限的上下文窗口中争夺空间。
+
+### 管理上下文的四种策略
+
+| 策略 | 工作原理                                                        | 示例                                                         |
+| ---- | --------------------------------------------------------------- | ------------------------------------------------------------ |
+| 写入 | 在当前上下文窗口之外保存有用的状态。                            | 将任务计划和已验证的发现存储在检查点中。                     |
+| 选择 | 加载下一步所需的信息。                                          | 检索当前的报销规则，并暴露用于检查这些规则所需的工具。       |
+| 压缩 | 用更少的 token 表示早期的上下文，同时保留对任务至关重要的细节。 | 总结已完成的查找操作，保留来源链接、确切限额和未解决的疑问。 |
+| 隔离 | 为子任务提供独立的运行上下文，并返回结果。                      | 让 worker 比较策略版本，并返回生效日期及其来源。             |
+
+[LangChain 的上下文工程分类学](https://www.langchain.com/blog/context-engineering-for-agents)
+
+### 短期记忆与长期记忆
+
+记忆是上下文工程的一部分。应用程序决定保留什么、保留多久以及何时为未来的模型调用加载它。
+
+- **短期记忆**跟踪当前任务或对话的工作状态。它包括对话历史、最近的工具结果和中间结论。会话可以在模型之外保留完整记录，并在每次调用时提供子集或摘要。
+- **长期记忆**是能够跨对话被调用的选定信息的持久存储，例如用户的偏好或对过去项目的摘要。召回相关条目支持个性化和随时间的连续性。
+
+例如，助手可能将其在短期记忆中检查过的政策文档保留下来。在随后的对话中，它可能回收到保存的偏好，以便在政策摘要中包含生效日期和对来源的链接。
+
+### 压缩与证据
+
+如果下一次调用将超出上下文预算，运行时可以把较早的几轮对话压缩成简短记录。摘要之外应保留原始证据。例如，把“6 月巴黎每晚上限为 180 欧元，获批的会议酒店除外”压缩为“巴黎上限 180 欧元”，就丢掉了日期和例外条件。
+
+一个有用的检查点记录了用户的问题、政策 ID、生效日期、未解决的例外以及指向该段落的链接。如果旅行者后来提到会议，则重新加载该段落。将批准决定和已完成交易单独存储，以防止摘要无声地更改它们。
+
+### 回退至检查点
+
+压缩使对话继续向前推进。回退让您回顾之前的决策。假设助手查找了法国巴黎，而旅行者意指德克萨斯州的巴黎。从查找前的检查点恢复，纠正位置并再次运行查找。如果需要比较两个答案，则保留原始分支。
+
+检查点仅恢复其捕获的状态。例如，[LangGraph 的时间旅行](https://docs.langchain.com/oss/python/langgraph/use-time-travel) 可以重新运行后续的 API 调用。如果第一个分支已经提交了费用报销，则在重试前检查其交易 ID。回退对话会保留费用报销记录。
+
+### 检索增强生成（`RAG`）
+
+**检索增强生成**在外部集合中查找相关信息，并将其作为答案的证据提供给模型。典型的基于向量的管道包含三个步骤。[原始 RAG 论文](https://arxiv.org/abs/2005.11401)
+
+1. **分割文档。** 将长文档分割成可检索的段落，称为块。尽可能将相关文本放在一起，并将元数据（如来源 URL 和章节标题）与每个块一起存储。
+2. **嵌入并索引块。** 嵌入模型将每个块映射为数值向量。生成的索引支持查找那些嵌入与查询嵌入相似的段落，包括使用不同措辞的段落。[密集段落检索论文](https://arxiv.org/abs/2004.04906)
+3. **检索与生成。** 嵌入问题，找到候选块，然后将选定的段落文本和来源元数据提供给模型，以便在生成答案时使用它们。
+
+询问公司是否报销酒店费用时，系统可能检索到标题为“住宿报销”的段落。如何分块很重要。如果例外条款在下一个分块里，只检索第一块就可能得到不完整的答案。RAG 实现了**选择**策略，既可以从文档集合中检索，也可以从长期记忆中检索。
+
+### 智能体式 RAG 及何时进行检索
+
+在 [智能体式 RAG](https://docs.langchain.com/oss/python/deepagents/retrieval) 中，智能体可以决定是否需要搜索、如何措辞查询以及结果是否回答了问题。考虑同一对话中的三个回合。
+
+- "六月的巴黎限额是多少？”检索该地点和日期的政策。如果每个答案都必须引用当前政策，则检索应为必需的**工作流步骤**。
+- **“那住三晚呢？”** 如果之前核实的每晚 180 欧元仍然适用，用上下文中已有的证据就能算出总额为 540 欧元。
+- **“如果我住在会议酒店呢？”** 检查这段政策是否涵盖例外情况。如果它指向另一份名单，回答前先在名单中查找这家酒店。
+
+限制搜索次数。如果酒店的资格仍然不明确，则说明缺失的内容并请求提供活动或酒店名称。
+
+# 智能体及其能力
+
+智能体根据工具和上下文决定下一步操作。[MCP](#6-模型上下文协议mcp) 把智能体连接到外部能力，`skills` 为特定任务提供操作说明，`plugins` 可以把这些能力打包，方便安装。
+
+## 5. 自主智能体
+
+### 什么是智能体？
+
+**智能体**在循环中用模型选择下一步操作。运行时提供工具、返回观察结果，并决定什么时候停止。只凭当前对话也可以完成一项任务，持久化记忆是可选的。
+
+例如，旅行助手可能会查找巴黎酒店限额，注意到行程跨越了两个政策版本，并获取关于跨越生效日期的行程的规则。如果规则缺失，向人员寻求澄清是一个有效的结果。
+
+### 智能体的核心特性
+
+1. **自主性**：无须人逐步指导，就能独立运行，执行过程中动态决定操作的顺序和次数。
+2. **目标导向**：有明确的目标。智能体会评估每一步是否让自己更接近目标状态，避免盲目执行写死的流程脚本。
+3. **适应性**：观察结果可以改变下一步行动。一次查询失败后，智能体可能修改查询条件、请求帮助，或者明确停止执行。
+
+### 智能体的执行循环
+
+在每次迭代中，运行时组装当前的任务上下文并调用模型。模型可以提议一个工具调用或返回结果。当运行时执行工具时，它会记录结果（包括错误），以便下一次模型调用可以使用该反馈。当任务满足其完成标准或达到执行限制时，运行时结束循环。
+
+### `ReAct` 模式：思考、计划、行动、观察
+
+**ReAct** 交错进行推理、行动和观察。每次观察都可能改变下一个行动。在图中，“计划”意味着为当前迭代选择下一个行动。[ReAct 论文](https://arxiv.org/abs/2210.03629)
+
+<SketchDiagram
+  src="/static/images/ai-concepts/react-loop.svg"
+  alt="The agent thinks, plans the next action, acts and observes the result. It repeats if the goal is still unmet and returns a response when complete."
+  width={800}
+  height={790}
+/>
+
+1. **思考 (推理)**: LLM 分析当前目标、对话历史和先前的工具输出，以综合更新内部状态。
+2. **计划 (行动选择)**: 模型决定调用哪个工具并格式化必要的参数。
+3. **行动 (执行)**: 主机运行时执行工具（例如数据库查询、shell 命令、API 调用）。
+4. **观察 (反馈摄入)**: 执行输出被追加回智能体上下文窗口作为新消息，从而触发下一个推理循环。
+
+### 有界循环如何处理失败
+
+一个运行时可以使用以下伪代码处理上述交换。每次模型调用都能看到之前的响应和匹配的工具结果。分发器每次都检查访问权限。
+
+```text
+until the turn budget or deadline is reached:
+    response = call model with messages and available tools
+    append response to messages
+    if response has no tool requests:
+        check the answer against the task's completion criteria
+        return the answer or report what remains unresolved
+    for each request in response:
+        validate the tool name, arguments and user permissions
+        if denied, record a refusal for this call ID
+        otherwise, execute with a timeout and record the result or error
+        append that observation with the original call ID
+stop and report the last completed step
+```
+
+策略查找的超时可以证明有界重试的合理性。提交费用后的超时具有歧义性。服务可能在响应丢失之前已接受它。为逻辑提交保存一个幂等性键，查询其状态，如果服务支持安全重试则重用该键。如果结果未知且服务没有去重机制，则暂停以进行对账。
+
+### 计划与执行
+
+在**计划与执行**中，规划者首先列出多个步骤。执行者将它们付诸实施，并将结果传递给后续步骤（视需要）。当某一步失败或新证据改变下一步应采取的行动时，系统可以修订剩余的计划。单个步骤本身也可以使用 ReAct 循环。[计划与执行的智能体](https://www.langchain.com/blog/planning-agents)
+
+例如，一个被要求总结团队差旅政策的智能体可以计划定位当前政策、检查其生效日期并提取报销规则。如果第一个文档已归档，智能体可以修订计划以在撰写总结之前找到其替代品。
+
+### 何时使用智能体
+
+当解决方案路径无法在编译时静态预测时，使用智能体：
+
+- 交互式故障排除、调试代码和修复错误
+- 探索性数据分析和多步骤竞争性研究
+- 诊断步骤依赖于遥测数据的自动化事件补救
+- 操作复杂的开发环境（例如执行 shell 命令、运行测试套件、编写补丁）
+
+---
+
+## 6. 模型上下文协议（MCP）
+
+### MCP 是什么？
+
+**模型上下文协议（MCP）** 是一项开放标准，目的是解决 AI 客户端（大语言模型、IDE、桌面智能体）与外部数据源或工具（数据库、工单系统、本地文件系统）之间的 $N \times M$ 集成问题。
+
+宿主应用通过 MCP 客户端连接服务器。MCP 规定客户端和服务器如何使用 JSON-RPC 2.0 交换消息。宿主负责管理连接，决定每个客户端能访问哪些能力。[MCP 架构与宿主职责](https://modelcontextprotocol.io/specification/2025-11-25/architecture)
+
+<SketchDiagram
+  src="/static/images/ai-concepts/mcp-architecture.svg"
+  alt="Claude Desktop, Cursor IDE and a custom agent runtime connect through MCP over JSON-RPC to PostgreSQL, GitHub and filesystem servers."
+  width={800}
+  height={475}
+/>
+
+### 仅靠函数调用为何仍遗留集成问题
+
+函数调用让模型能够请求带有结构化参数的命名操作。应用程序仍需提供工具模式、连接到实现该服务的服务器，并返回结果。如果 IDE 和桌面助手各自硬编码其自己的问题跟踪器集成，两个团队都必须维护特定于服务的适配器。
+
+有了 MCP，两个主机都可以连接到相同的兼容问题跟踪器服务器。它们的 MCP 客户端通过 `tools/list` 发现工具，并通过 `tools/call` 调用它们。每个主机仍可使用其模型的函数调用接口来呈现工具并接收调用请求。当多个主机需要相同集成时，共享的协议尤其有价值。[MCP 架构和工具发现](https://modelcontextprotocol.io/docs/learn/architecture)
+
+### MCP 与工具的关系如何？
+
+一个常见的疑问是，工具（`tool`）和 `MCP` 有什么区别？
+
+MCP 服务器可以通过协商协议暴露工具、资源和提示。虽然使用独立进程很常见，但进程位置是实施选择：
+
+- **工具**描述了一个操作、其输入以及调用者可以期望返回的内容。其实现可以位于主机中或位于远程服务之后。
+- **MCP** 规定客户端如何发现和使用服务器提供的能力。服务器可以提供一个工具、多个工具，也可以只提供资源和提示模板。
+
+```
+┌────────────────────────────────────────────────────────┐
+│ MCP Server: github-mcp-server                          │
+│                                                        │
+│  ├── Tools (Collection of callable operations)         │
+│  │    ├── create_issue(title, body)                    │
+│  │    ├── get_pull_request_diff(pr_number)             │
+│  │    └── merge_branch(head, base)                     │
+│  │                                                     │
+│  ├── Resources (Read-only data endpoints)              │
+│  │    ├── repo://tree/main/src                         │
+│  │    └── repo://logs/ci-build-latest                  │
+│  │                                                     │
+│  └── Prompts (Predefined workflows & templates)        │
+│       └── review_pr_template(pr_id)                    │
+└────────────────────────────────────────────────────────┘
+```
+
+开发人员不再在其应用程序代码库中硬编码 50 个定制工具模式；智能体在启动时连接到 MCP 服务器，通过 `tools/list` 动态列出可用工具，并通过 `tools/call` 调用它们。
+
+### MCP 的核心基础要素
+
+MCP 向客户端暴露了来自服务器的三项基本能力：
+
+1. **工具**：模型可以请求执行的操作。宿主负责检查授权和用户同意情况，无须在每次调用时都弹出新的审批提示。
+2. **资源**：只读上下文数据，类似于 REST `GET` 端点或虚拟文件系统（例如文件内容、服务器日志、数据库表）。
+3. **提示词**：由工具提供商为常见工作流预先配置的提示词模板。
+
+以下是作为本地 MCP 服务器的相同酒店查找示例。使用安装 `@modelcontextprotocol/sdk` 1.x 和 Zod 3 将其保存为 `policy.mjs`。SDK 注册了该工具的发现和执行。客户端通过 stdio 启动 `node policy.mjs`，列出工具，然后调用 `lookup_lodging` 并传入城市和月份。[MCP 工具协议](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
+
+```js
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { z } from 'zod'
+
+const server = new McpServer({ name: 'travel-policy', version: '1.0.0' })
+server.registerTool(
+  'lookup_lodging',
+  {
+    description: 'Look up a monthly hotel limit in the sample policy.',
+    inputSchema: { city: z.string(), month: z.string() },
+  },
+  async ({ city, month }) => {
+    const found = city === 'Paris' && month === '2026-06'
+    const text = found ? 'TR-6: EUR 180 per night' : 'No matching policy in this fixture'
+    return { content: [{ type: 'text', text }] }
+  }
+)
+await server.connect(new StdioServerTransport())
+```
+
+主机仍然决定向模型发送哪些结果。本地服务器可以读取本地文档，主机随后可以将内容传输给远程模型。在两个边界处应用访问和数据共享策略。
+
+### 何时使用 MCP
+
+- 一次性暴露企业数据和工具套件，使组织中所有合规的 AI 工具都能使用它们
+- 将智能体应用程序逻辑与第三方 API 集成代码解耦
+- 运行本地、安全的数据连接器（例如检查本地 git 仓库或 SQLite 存储），而不将 API 词元传递给外部 SaaS 供应商
+
+---
+
+## 7. 技能
+
+### 什么是技能？
+
+技能（`skill`）将流程知识、领域惯例和专用指令打包成可复用的单元，教智能体 _如何_ 高效完成某一类任务。
+
+工具回答的是 _“我能执行什么？”_ （例如 `git_commit`、`run_command`），技能回答的是 _“要达到这个标准，我该怎么做？”_ （例如如何编写符合惯例的提交消息、应尊重哪些架构边界或应验证哪些边缘情况）。
+
+技能通常定义为 Markdown 或声明式配置文件（例如 Claude 或 Codex 中的 `SKILL.md`），包含：
+
+- 领域提示词指令和推理步骤
+- 执行前的验证检查清单
+- 必需和禁止的工具
+- 预期输出模式和格式化规则
+
+### 渐进式披露：保持上下文精简
+
+一种实用的技能加载策略是渐进式披露（`progressive disclosure`）。先加载描述，确认与当前任务相关时，再加载具体指令和参考资料。实际加载方式取决于宿主。
+
+每次轮询加载数十个完整操作手册会减少证据空间。简短的目录让主机在识别任务时选择相关的指令。
+
+渐进式披露通过以三个渐进层级加载技能来解决此问题：
+
+<SketchDiagram
+  src="/static/images/ai-concepts/skill-disclosure.svg"
+  alt="A compact manifest is available to match the request. When the skill matches, the agent loads SKILL.md and reads supporting files only when needed."
+  width={800}
+  height={570}
+/>
+
+1. **第一级：目录索引（发现元数据）**：
+   仅将紧凑的清单注入初始系统提示词。每个技能仅贡献其名称、文件路径以及何时应使用的简短 1–2 句描述（说明性紧凑元数据）。
+2. **二级：按需激活（完整说明）：**
+   当智能体接收到与技能描述匹配的任务时（或由用户或编排器显式调用），主机运行时读取完整的 `SKILL.md` 正文并将其附加到当前上下文窗口中。
+3. **三级：惰性子资源评估（深度引用）：**
+   复杂技能经常会链接到辅助文档、校验脚本或数据模式。`These remain on disk and are only read into context if the specific subtask demands them.` 这些资料平时保存在磁盘上，只有具体子任务需要时才会读入上下文。
+
+```markdown
+---
+name: 'security-audit-skill'
+description: 'Instructions and heuristics for auditing TypeScript codebases for OWASP Top 10 vulnerabilities. Use when reviewing code for security flaws.'
+---
+
+# Security Audit Playbook
+
+When auditing code:
+
+1. First, search for dangerous primitives: `eval()`, `dangerouslySetInnerHTML`, and raw SQL queries.
+2. Verify all user inputs pass through a schema validator (Zod / TypeBox) before reaching database layers.
+3. Check authentication headers and token expiration handling.
+4. Categorize all findings by CVSS severity score (Critical, High, Medium, Low).
+```
+
+### 技能与 MCP 的对比
+
+技能描述了如何审查拉取请求。MCP 为主机提供了一种标准方式来发现和调用读取差异的工具。一个技能可以使用该工具，或指示智能体运行命令。
+
+**技能能否替代 CLI 和 MCP？** 对于本地审查，可以。如果智能体拥有 shell 访问权限且已安装并认证 GitHub CLI，技能可以指示其运行 `gh pr diff 42`，检查更改的测试并按文件报告发现。CLI 负责处理 GitHub 请求。
+
+如果一个浏览器助手和 IDE 都需要相同的审查能力，一个共享的 MCP 服务器可以向两个主机暴露狭窄的 `get_diff` 工具。两者都不需要本地 shell。审查标准可以保留在技能中，无论采用何种方式。
+
+### 何时使用技能
+
+使用技能来制度化组织的操作手册，并在不同项目中保持智能体行为的一致性：
+
+- 将代码审查标准和文档模板编码化
+- 为值班分诊和事故调查建立运行手册
+- 教导智能体特定领域的业务规则（例如，监管合规检查）
+
+---
+
+## 8. 插件
+
+### 什么是插件？
+
+一个**插件**将能力打包成可在特定主机中安装的格式。每个主机定义自己的 manifest 格式。这里是一个虚构审查插件的最小 [Claude Code 插件 manifest](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/code-review/.claude-plugin/plugin.json)。将其保存为插件目录中的 `.claude-plugin/plugin.json`。
+
+```json
+{
+  "name": "github-developer-pack",
+  "version": "1.2.0",
+  "description": "Review pull requests with the GitHub CLI."
+}
+```
+
+manifest 用于标识包。将审查指令放置在插件根目录的 `skills/pr-review/SKILL.md` 中，与 `.claude-plugin` 目录并列。Claude Code 会在该处发现技能。此示例中用户仍需认证 GitHub CLI。
+
+### 何时使用插件
+
+当需要将能力打包分发给开发者、团队或市场生态系统时，使用插件：
+
+- 通过第三方服务扩展智能体 IDE（VS Code、Cursor、Codex）
+- 允许最终用户切换集成（Slack、Jira、Google Drive）的开启与关闭状态
+- 将内部工具包分发给工程团队
+
+---
+
+# 协调智能体和工作流
+
+多智能体系统让不同智能体分担工作。编排器可以路由这些工作、跟踪进度并组合结果。在采用单个智能体的工作流中也可能出现相同的编排职责。
+
+## 9. 多智能体系统
+
+### 什么是多智能体系统？
+
+在**多智能体系统**中，多个智能体通过消息或共享存储协作工作。一个智能体可以检索策略版本，而另一个检查会议豁免申请。协调员在回答前比较这些发现结果。
+
+### 多个智能体如何管理上下文
+
+基本限制是**上下文增长**。无关材料可能会挤占有用的证据。上下文中毒是另一项关注点，涉及误导性或恶意内容。
+
+长期任务会累积搜索结果、日志和部分结论。值得衡量四种常见的失败模式。
+
+1. **遗漏证据。** 长输入中间埋藏的豁免申请可能被忽略。用不同的位置测试同一任务中相关段落的位置。[迷失在中间](https://arxiv.org/abs/2307.03172)
+2. **工具选择错误。** 相似的描述可能使难以在工具之间做出选择。随着可用工具的变化，比较代表性任务的选择准确率。没有普遍适用的计数点表明选择会失败。
+3. **输入使用量增长和延迟：** 长历史会为后续调用添加输入词元。在一个具有未缓存历史每次调用增长 1,000 个词元的示例运行中，十次调用发送 55,000 个累积历史词元，而二十次调用发送 210,000 个。在这些假设下，该总和随调用次数呈二次方增长，而非指数增长。实际的计费与延迟取决于缓存、上下文选择、模型和提供商。
+4. **上下文污染：** 在第 3 轮生成的错误或推测性错误假设会持续存在于第 20 轮的上下文中，将模型引导至循环推理回路。
+
+**分离的智能体如何限制上下文增长：**
+
+- **上下文隔离：** 为每个工作进程提供其所需的任务、证据和权限。监督者可以将完整的工具转录记录保留在其自身上下文之外。
+- **上下文蒸馏：** 当子智能体完成其子任务时，它仅返回简洁的高层摘要或最终产物（如统一差异文件或验证结论）回父智能体。父智能体可以避免加载详细的中间输出，同时保留对证据的引用以供后续检查。
+
+例如，策略工作进程可以返回酒店限额和 TR-6 的引用。会议工作进程可以返回豁免申请及其所需的批准。监督者需要这两段来解释为何适用限额，但可以将搜索日志留给工作进程处理。
+
+### 多智能体系统的工程权衡
+
+较小的监督上下文可能导致总体成本更高。如果两个工作节点各自读取相同的 8,000 词元策略，它们将在协调器发出任何调用之前处理 16,000 个输入词元。对比单个智能体在相同案例下的总词元数、耗时和答案质量。并行工作即使成本更高也可能减少等待时间。
+
+- **协调开销**：构建可靠的智能体间消息格式、序列化模式和通信通道。
+- **累积延迟**：顺序的智能体交接引入了多个独立的 LLM 往返，放大了墙钟响应时间。
+- **级联错误与漂移**：如果子智能体 A 生成了有缺陷的蒸馏摘要，子智能体 B 将其作为事实依据接受并基于错误的假设构建，且无法访问被丢弃的原始日志。
+- **系统死锁与循环**：如果没有严格的终止条件，两个智能体可以无限争论或将任务来回传递形成无限循环。
+
+### 子智能体编排模式
+
+存在五种主要的拓扑模式用于编排子智能体：
+
+<SketchDiagram
+  src="/static/images/ai-concepts/agent-coordination.svg"
+  alt="A supervisor dispatches and receives summaries, a pipeline passes work forward, peers exchange drafts and critiques, workers share a state board, and fork-join reconciles parallel investigations."
+  width={800}
+  height={960}
+/>
+
+1. **分层监督 - 工作节点（中心辐射状）**：
+   中央监督智能体分解目标，启动专门的子智能体，传递针对性的子提示，并聚合它们的蒸馏摘要。工作节点之间从不直接相互通信。
+2. **顺序流水线/链式（交接）**：
+   智能体沿着装配线传递结构化的接力棒（例如 _架构师_ $\rightarrow$ _开发者_ $\rightarrow$ _测试员_ $\rightarrow$ _技术作家_）。每个智能体完善前一个智能体的输出。
+3. **同行协作与辩论（生成器 - 批评者）**：
+   两个专用智能体在迭代循环中工作。一个智能体生成候选解决方案（例如代码补丁），而对抗性批评智能体评估边缘情况、安全缺陷或测试失败。它们持续迭代直到批评者批准或达到轮次阈值。
+4. **事件驱动黑板/共享内存（蜂群）**：
+   智能体不直接相互调用。相反，它们从中央共享状态板或消息总线读取并发布。智能体订阅任务主题并认领与其能力匹配的子任务。
+5. **动态分叉 - 合并（散列 - 收集/并行委托）**：
+   当智能体遇到独立的子问题（例如搜索三个不同的仓库或测试四个假设）时，它动态地分叉并行工作智能体，等待它们完成，并合并不相关的写集。
+
+### 何时使用多智能体系统
+
+- 跨越不同阶段（架构、编码、测试执行、文档）的复杂软件开发
+- 具有自然边界且受益于在大代码库中进行并行调查的任务
+- 在长执行周期中，上下文爆炸会削弱单智能体的推理能力。
+
+---
+
+## 10. 编排器
+
+### 什么是编排器？
+
+**编排器**是集中协调引擎，负责管理多智能体拓扑、工作流执行、状态持久化及资源分配。
+
+虽然单个智能体执行有界的循环，但编排器位于它们之外：
+
+- **路由**：检查传入的任务并将其分发给合适的智能体或工作流。
+- **状态与内存管理**：维护全局执行状态，跟踪对话历史，并在智能体之间同步共享内存。
+- **并发与扩展**：管理并行执行、任务超时、重试和速率限制。
+- **冲突解决**：当两个智能体产生矛盾的结论或需要相同的独占锁时进行仲裁。
+
+```typescript
+// Architectural skeleton of a multi-agent orchestrator
+class Orchestrator {
+  private registry: Map<string, SpecializedAgent> = new Map()
+
+  registerAgent(role: string, agent: SpecializedAgent) {
+    this.registry.set(role, agent)
+  }
+
+  async executeMission(goal: string): Promise<MissionResult> {
+    const sharedContext = new Map<string, unknown>()
+    const planner = this.registry.get('planner')!
+    const plan = await planner.execute({ goal })
+
+    for (const step of plan.steps) {
+      const worker = this.registry.get(step.assignedRole)
+      if (!worker) throw new Error(`Unassigned role: ${step.assignedRole}`)
+
+      const stepResult = await worker.execute({
+        task: step.description,
+        context: sharedContext.get(step.dependsOn),
+      })
+
+      sharedContext.set(step.id, stepResult)
+    }
+
+    const synthesizer = this.registry.get('synthesizer')!
+    return synthesizer.execute({ history: Array.from(sharedContext.entries()) })
+  }
+}
+```
+
+### 何时使用编排器
+
+当协调需求超出单次调用范围或跨越独立任务时，应使用编排器。常见场景包括：
+
+- 需收集结果后方可进入下一步的并行工作
+- 具有检查点、暂停或恢复要求的异步任务队列
+
+# 运行时控制
+
+运行框架负责承载执行过程。钩子让应用代码能在特定生命周期事件发生时运行。钩子可以记录遥测数据，也可以在操作执行前检查请求，落实护栏规则。
+
+## 11. 钩子
+
+### 什么是钩子？
+
+一个**Hook**是运行时在定义的事件中调用的回调。如果运行时支持该契约，钩子可以记录请求、拒绝它或转换其输入。其行为取决于它所调用的代码。强制执行钩子仅覆盖通过它的操作。
+
+<SketchDiagram
+  src="/static/images/ai-concepts/lifecycle-hooks.svg"
+  alt="Input passes through beforePrompt. Tool calls pass through beforeToolCall and afterToolCall, whose output feeds agent reasoning. The response path checks output through afterModelCall."
+  width={800}
+  height={900}
+/>
+
+### 常见的智能体生命周期钩子
+
+现代智能体框架（如 AI SDK、LangChain 或自定义企业运行时）暴露了跨执行生命周期的钩子：
+
+| 生命周期钩子      | 事件触发点               | 主要用例                               |
+| :---------------- | :----------------------- | :------------------------------------- |
+| `beforePrompt`    | 用户提示进入上下文之前   | PII 脱敏、提示注入检测、词元标准化     |
+| `beforeModelCall` | 发出请求给 LLM API 之前  | 动态提示注入、上下文窗口压缩、缓存查找 |
+| `afterModelCall`  | 模型返回词元之后立即     | 遥测日志记录、毒性过滤、JSON 语法修复  |
+| `beforeToolCall`  | 模型请求工具调用时       | 权限检查、参数清洗、人工审批门控       |
+| `afterToolCall`   | 主机运行时完成工具执行后 | 标准化输出、屏蔽秘密、缓存工具结果     |
+| `onAgentSpawn`    | 子智能体或工作器初始化时 | 分配沙箱容器、继承父级预算             |
+| `onError`         | 工具失败或模型超时发生时 | 重试调度、备用模型调用、错误报告       |
+
+### 为每次运行设置工具调用预算
+
+下面的 TypeScript 示例为单次运行创建一个调度器。前置钩子可以抛出异常拒绝调用，后置钩子可以观察成功的结果。被拒绝的请求不占预算，已经发起但失败的查询仍然计入预算。可信的查询函数由宿主提供。
+
+```ts
+type Lookup = (city: string) => Promise<string>
+
+function createDispatcher(lookup: Lookup, limit: number) {
+  let remaining = limit
+  const before: Array<(city: string) => void> = []
+  const after: Array<(result: string) => void> = []
+
+  return {
+    before,
+    after,
+    async run(city: string) {
+      for (const check of before) check(city)
+      if (remaining <= 0) throw new Error('Lookup budget exhausted')
+      remaining--
+      const result = await lookup(city)
+      for (const observe of after) observe(result)
+      return result
+    },
+  }
+}
+
+const dispatcher = createDispatcher(async () => 'TR-6: EUR 180 per night', 2)
+dispatcher.before.push((city) => {
+  if (city !== 'Paris') throw new Error('Only Paris is available in this fixture')
+})
+dispatcher.after.push(() => console.log('Policy lookup complete'))
+await dispatcher.run('Paris')
+```
+
+在分布式运行环境中，需要在共享存储中以原子操作预留预算。遥测失败和已完成的写入必须分开处理，避免日志记录出错导致重复提交。
+
+### 什么时候使用钩子
+
+钩子为以下操作提供基础支持：
+
+- 在模型之外实现具有确定性的护栏
+- 为每次工具调用生成分布式追踪记录和 OpenTelemetry 指标
+- 在智能体长时间运行的过程中执行词元预算、成本预算和速率限制
+- 在敏感状态发生变化之前引入人工审批
+
+---
+
+## 12. 护栏
+
+### 什么是护栏？
+
+护栏（`Guardrails`）是一组可编程（`programmable`）的安全机制、校验规则和策略层。它们检查输入、中间操作和输出，防止 AI 系统采取不恰当、不安全或越界的行动。
+
+护栏可以拒绝特定的无效请求，或降低生成不安全内容的概率。它能提供多强的保障，取决于具体实现和覆盖范围。
+
+### 为什么提示词不能代替护栏
+
+常见的错误是只靠系统提示词来约束一项操作。
+
+> _“你是一名乐于助人的助手。绝不能执行具有破坏性的 Shell 命令，也绝不能泄露内部客户数据库中的记录。”_
+
+**在生产环境中，仅靠提示词保障安全从根本上就不可靠**：
+
+1. **容易受到提示注入影响**：外部数据可能藏有间接提示注入，例如 GitHub 工单中的恶意评论、从网页抓取的文字，或客户数据库里的一行记录。这些内容可能要求模型忽略先前的系统指令。
+2. **执行具有概率性**：大语言模型通过统计规律预测词元，无法像确定性的逻辑引擎一样保证结果。假设每次操作有 1% 的概率违规，执行 1,000 次操作，预期会有 10 次违规。实际次数并不确定，这也不是测得的模型违规率。对企业软件而言，未经授权删除数据的概率即使只有 1% 也无法接受。
+3. **上下文稀释**：输入很长时，重要约束可能被忽略。
+4. **无法强制执行权限**：提示词无法更改数据库权限，也无法隔离进程。
+
+应当由应用和实际执行请求的服务共同落实权限检查。
+
+### 通过钩子实现护栏
+
+钩子是实施检查的位置之一。运行时还可以限制可用能力，底层服务也可以执行自己的授权规则。
+
+<SketchDiagram
+  src="/static/images/ai-concepts/guardrail-layers.svg"
+  alt="The runtime filters input, enforces tool permissions and sandbox boundaries, sanitizes tool results before they return to reasoning, and checks model output before responding."
+  width={800}
+  height={900}
+/>
+
+1. **输入护栏（在 `beforePrompt` 处挂钩）：**
+   - 在内容进入上下文之前标记可疑的提示注入。检测可能会遗漏攻击或拒绝良性内容，因此请保持授权与此过滤器独立。
+   - 在网络传输给外部模型提供商之前，删除个人可识别信息（PII）。
+2. **执行/工具护栏（在 `beforeToolCall` 处挂钩）：**
+   - 使用模式验证输入结构，并单独强制执行语义限制。对于数据库访问，固定的只读查询能力和适当受限的数据库凭据比接受任意 SQL 文本的模式具有更强的边界。
+   - 强制执行授权策略（例如，验证当前用户会话是否有权限调用 `refund_customer`）。
+   - 沙盒文件系统路径和 shell 命令以防止目录遍历或权限提升。
+3. **输出护栏（在 `afterModelCall` 处挂钩）：**
+   - 将生成的声明与检索到的证据进行比较，并报告不支持的陈述。这可以减少错误，但不能保证正确性。
+   - 扫描响应中是否泄露了 API 密钥、词元或机密数据。
+   - 在将负载传递给下游微服务之前，验证结构化输出格式的合规性（例如，Zod 模式解析）。
+
+调度器应授权有限的功能，验证其参数，并在具有所需文件系统和网络限制的环境中运行它。例如，`run_parser_checks` 可以映射到应用程序维护的固定命令。对任意 shell 文本的正则表达式无法强制执行相同的边界。本文中的挂钩名称仅为说明性用途，并非共享框架 API。
+
+### 人工审批与恢复
+
+**运行时暂停并恢复运行。** LLM 提议一个工具调用，一个人批准或拒绝它，然后运行时强制执行该决定。产生请求的模型调用已经结束。不需要任何模型在人员做出决定时保持运行。
+
+假设旅行助手请求 `submit_expense` 金额为 €180。运行时的护栏检查公司政策并阻止该调用，等待经理审批。声称“已批准”的模型响应没有权威。
+
+在暂停之前，将待处理的操作保存为唯一 ID。向经理展示金额、货币、接收方、政策版本和审批截止日期。如果经理拒绝该费用，则将其返回以供修订或结束运行。
+
+当经理批准时，运行时重新加载待处理的操作并验证经理的权限、截止日期和已保存的详细信息。如果金额从 180 欧元变为 200 欧元，它将请求新的批准。如果所有检查通过，它将调用费用服务，并可以在新请求中将结果发送给 LLM 以起草确认函。
+
+为防止崩溃后重复提交，如果费用服务支持它，则每次重试时传递相同的操作 ID 作为幂等性键。否则，在重试前检查原始提交的状况。
+
+### 何时使用护栏
+
+在生产环境中，护栏是不可协商的：
+
+- 任何与公共用户交互的客户面向型应用
+- 任何具有写入、执行或金融突变权限的智能体
+- 受监管行业（金融、医疗、法律），具有法定隐私和审计义务
+
+---
+
+## 13. Harnesses
+
+### 什么是运行框架？
+
+用于工具使用智能体的一个有用简写是 **智能体 = LLM + 运行框架（Harness）**。LLM 提出下一步操作。运行框架提供证据、检查请求、运行允许的工具并将结果返回给模型，直到任务结束。
+
+在经典软件工程领域，测试运行框架是一组配置好以在变化条件下运行程序单元的软件和测试数据，同时监控其行为和输出。
+
+本文中的运行框架（`runtime harness`）指围绕模型运行的软件，负责提供上下文、调度工具、记录状态并执行运行限制。评估框架（`evaluation harness`）在受控条件下执行任务并检查结果。两者可以共享基础设施，但各自承担不同职责。
+
+对于旅行助手，运行框架限制文档访问并记录检索了哪些策略。评估运行框架可以针对固定的一组文档回放相同的问题并对答案进行评分。实时助手无需在每个请求上运行该基准测试即可运行。
+
+### AI 运行框架的核心能力
+
+在运行和评估运行框架之间，四项职责反复出现。
+
+1. **环境 provisioning 和沙箱化：**
+   - 为每个任务准备干净的 workspace。Git worktree 分离工作文件同时共享仓库数据。当执行需要隔离时，使用单独配置的容器或 VM。
+   - 强制执行文件系统读写边界和网络隔离策略，以防止失控的智能体破坏主机环境或外泄数据。
+
+2. **上下文注入和提示脚手架：**
+   - 在智能体的第一次 turn 之前组装并注入基础上下文：系统提示、workspace 路径定义、环境变量、工具声明、仓库级指令（如 `AGENTS.md`）以及可用技能。
+   - 为智能体循环屏蔽手动设置样板代码，同时确保可预测、可复现的初始状态。
+
+3. **运行时治理与遥测**：
+   - 强制执行执行预算：最大推理迭代次数（轮次）、词元消耗限制、实时时钟超时以及财务成本上限。
+   - 捕获高保真执行轨迹：记录可观测的模型响应、拟定的工具调用、工具结果及中间产物，以便回放、调试和事后分析。
+
+4. **自动化验证与评估（评估运行框架）**：
+   - 在基准测试和测试模式（如 SWE-bench、GAIA 或内部回归测试床）中，运行框架在智能体结束运行后执行确定性断言。
+   - 运行测试运行器（`pytest`、`jest`、`pnpm test`）、编译代码、检查 Git 差异或运行 LLM-as-a-judge 评分器以生成记录结果。基于模型的评分器仍属于不确定的判断；确定性检查仅确立其实际测试的条件。
+
+<SketchDiagram
+  src="/static/images/ai-concepts/runtime-evaluation-harness.svg"
+  alt="A benchmark task enters the harness. It provisions a workspace, injects context, runs the agent in a sandbox, records telemetry, and verifies the result to produce a verdict."
+  width={800}
+  height={697}
+/>
+
+# 观察与评估行为
+
+运行时在执行期间发射遥测数据。可观测性利用该证据调查行为，而评估则对输出或记录的操作应用明确标准。
+
+## 14. 可观测性
+
+**可观测性**是指利用系统发射的遥测数据来调查其行为的能力。在 AI 系统中，一次运行可能跨越检索器、多次模型调用以及智能体之间的交接。最终答案展示了到达用户的内容。遥测为您提供关于生成该内容的步骤的证据。[OpenTelemetry 可观测性入门指南](https://opentelemetry.io/docs/concepts/observability-primer/)
+
+- **轨迹（Traces）** 跟踪单个请求。轨迹将按时间排序的操作称为 **跨度（spans）** 分组，例如检索文档、调用模型、调用工具或将任务移交给其他智能体。在这些边界之间传播轨迹上下文，以便将这些操作连接起来。
+- **指标**汇总多次运行中的表现。跟踪请求延迟（`latency`）、词元用量（`token usage`）和工具错误率（`tool error rates`），可以发现部署后出现的变化。
+- **日志（Logs）** 记录带有详细信息的单个事件，例如为什么查找超时。包含轨迹 ID，以便在检查受影响的运行时时找到该事件。
+
+假设旅行策略智能体引用了过时的报销限额。检索跨度可以显示返回了哪些文档版本，而模型跨度可以识别哪些版本被传入提示词。如果只有存档策略到达模型，则调查检索和上下文组装步骤。如果当前策略存在，则检查答案引用的段落。文档 ID、版本元数据和时间戳可以在不存储完整提示词或政策文本的情况下支持该调查。
+
+## 15. 评估
+
+**评估**（简称 **evals**）衡量 AI 系统在多大程度上满足明确的标准。每项评估都定义任务和判定成功所需的证据。评估框架负责准备任务、运行系统、调用评分器并记录结果。[评估最佳实践](https://developers.openai.com/api/docs/guides/evaluation-best-practices)
+
+针对差旅政策智能体，可以设计一个评估用例，提供一个问题和一组固定的文档，其中同时包含现行政策和归档版本。**结果检查**将回答引用的文档 ID、生效日期和报销上限与预期值比较。**轨迹检查**则可以查看检索操作的追踪记录，确认是否找到了现行政策。轨迹检查只关注对任务至关重要的步骤，这样智能体就可以通过多条有效路径完成任务。
+
+使用确定性检查来评估您可以直接比较的值。对于诸如“摘要是否遗漏了重要例外”这样的判断，定义一个评分标准（rubric），并使用 `human review` 或 `LLM judge`，并将它们的分数与您检查的人类判断进行对比。当输出在不同运行之间发生变化时，重复用例以查看失败是否具有一致性。
+
+在更改提示词、模型或检索器之前，对基线和候选版本运行相同的版本化套件。
+
+### 可观测性与评估
+
+|              | 可观测性                                     | 评估                                     |
+| ------------ | -------------------------------------------- | ---------------------------------------- |
+| 问题         | 运行期间发生了什么，我们应该在哪里进行调查？ | 该运行是否符合此任务的标准？             |
+| 证据         | 来自运行系统的轨迹、指标和日志               | 与预期值或评分标准相比的输出或轨迹       |
+| 旅行政策示例 | 一条轨迹显示只有存档政策到达了模型。         | 答案失败是因为其报销限额与当前政策不同。 |
+
+同一条追踪记录可以用于这两个目的。你可以检查其中的检索环节来排查失败原因，评估程序也可以对照“检索到现行政策”等要求给这个环节评分。如果生产环境的追踪记录暴露了测试集没有覆盖的问题，就去掉敏感信息，把它转成回归用例。对于差旅政策智能体，用例中要包含新旧两版文档，检查回答是否引用现行版本，并给出其中规定的报销上限。
+
+---
+
+# 概念如何连接：统一架构
+
+从顶部开始以查看运行时如何组织工作。中间部分聚焦于单个智能体。沿着循环周围的箭头追踪以查看当 LLM 请求工具时发生什么。如果它给出最终答案而非工具调用，则循环结束。
+
+<SketchDiagram
+  src="/static/images/ai-concepts/unified-architecture.svg"
+  alt="An orchestrator coordinates workflows, single agents or multiple agents. Inside the runtime harness, context feeds the LLM, guardrails check proposed calls and tool results return to context. Plugins package skills and MCP integrations. Traces support observability and evals."
+  width={800}
+  height={1200}
+/>
+
+工作流可以包含一个智能体步骤，多个智能体也可以各自运行自己的循环。单个智能体无须独立的编排器也能运行。插件在安装时提供功能。可观测性和评估则帮助你检查和测试整个运行过程中发生的事情。
+
+# 结论
+
+大语言模型（LLM）会生成对接收到的上下文的响应。工作流定义了步骤序列，而智能体利用工具的反馈来决定下一步该做什么。在多智能体系统中，每个智能体都可以使用专注的上下文，而编排器负责协调交接并合并结果。
+
+从一个任务开始，并定义哪些证据能证明其已完成。对于差旅政策示例，这可能是一个摘要，其中报销限额和生效日期可以与当前政策进行核对。使用追踪（trace）来定位运行出错的位置，然后将失败捕获在评估用例中，以便测试修复是否有效。
+
+关于智能体与运行框架（Harness）如何协作的工作示例，请参见 [AI 智能体和运行框架](/blog/ai-agents-and-harnesses-from-tool-loops-to-reliable-systems)。

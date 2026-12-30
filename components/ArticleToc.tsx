@@ -1,4 +1,5 @@
 'use client'
+import { useMessages } from './LocaleProvider'
 
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
@@ -10,6 +11,7 @@ interface Heading {
 }
 
 export default function ArticleToc({ headings = [] }: { headings?: Heading[] }) {
+  const t = useMessages().posts
   const depth = Math.min(...headings.map((heading) => heading.depth))
   const sections: { heading: Heading; children: Heading[] }[] = []
   for (const heading of headings) {
@@ -137,7 +139,7 @@ export default function ArticleToc({ headings = [] }: { headings?: Heading[] }) 
       {sections.length > 0 && (
         <>
           <p className="mb-2 font-[650] text-[var(--journal-ink)] max-[1023.01px]:hidden">
-            In this article
+            {t.toc}
           </p>
           <button
             type="button"
@@ -148,13 +150,13 @@ export default function ArticleToc({ headings = [] }: { headings?: Heading[] }) 
             onClick={() => setExpanded((open) => !open)}
             onKeyDown={dismissOnEscape}
           >
-            In this article
+            {t.toc}
             <ChevronDown size={16} aria-hidden="true" />
           </button>
           <nav
             ref={navRef}
             id="article-sections"
-            aria-label="Article sections"
+            aria-label={t.sections}
             className={expanded ? 'max-[1023.01px]:[.article-index_nav&]:block' : undefined}
           >
             <ol>
@@ -177,7 +179,7 @@ export default function ArticleToc({ headings = [] }: { headings?: Heading[] }) 
       <div
         className="mt-[0.85rem] flex items-center gap-[0.65rem] pt-[0.85rem] text-[var(--journal-ink)] tabular-nums [border-top:1px_dashed_var(--journal-rule)] [font:0.75rem_var(--font-mono)] max-[1023.01px]:m-0 max-[1023.01px]:border-0 max-[1023.01px]:p-0 [&_span]:min-w-[4ch] [&_span]:[text-align:end] [.article-index-progress-only_&]:mt-0"
         role="progressbar"
-        aria-label="Reading progress"
+        aria-label={t.progress}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}

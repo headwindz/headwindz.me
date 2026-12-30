@@ -1,0 +1,170 @@
+---
+title: '实用的 Chrome DevTools 技巧'
+summary: '在日常调试中用得上的 Chrome DevTools 技巧。'
+---
+
+这些是我用于检查临时界面、追踪请求和调查缓慢交互的 Chrome DevTools 技术。每个提示都以你可以在相关面板中尝试的操作开头。
+
+## 断点与暂停
+
+**延迟后暂停**：适用于调试像工具提示或悬停状态等会因右键检查而消失的临时 UI 元素。
+
+```js
+// Pause the page after 3 seconds
+setTimeout(() => {
+  debugger
+}, 3000)
+```
+
+这给你时间去悬停在某个元素上、触发工具提示，或在调试器暂停前设置任何 UI 状态。
+
+## 截图与捕获
+
+**全页截图**：
+
+- 命令菜单（Cmd+Shift+P）→ `Capture full size screenshot`
+
+**元素（节点）截图**：
+
+- `Elements` 面板 → 右键点击一个节点 → `Capture node screenshot`
+
+![Capture node screenshot](/static/blogs/dev-tool/capture-node-screenshot.png)
+
+## Elements 面板提示
+
+**强制伪状态**：
+
+- `Elements` 面板 → 选择一个节点 → 右键点击 → `Force state` → `:hover`, `:focus`, `:active` 等，以便在不进行用户交互的情况下进行样式测试。
+
+![Force pseudo state](/static/blogs/dev-tool/force-pseudo-state.png)
+
+**快速复制 CSS 声明**：
+
+- 右键点击一个声明 → `Copy declaration` 或 `Copy all declarations`
+
+![Copy style](/static/blogs/dev-tool/copy-style.png)
+
+**跳转到源声明**：
+
+- 在 `Styles` 面板中，点击文件名/行链接以在精确规则处打开样式表。
+
+![Style declaration](/static/blogs/dev-tool/style-declaration.png)
+
+## Sources 面板提示
+
+**DOM 断点**：捕获意外的 DOM 突变。
+
+- `Elements` 面板 → 右键点击一个节点 → `Break on` →
+  - **子树修改**：当子节点或内容发生变化时暂停。
+  - **属性修改**：当属性（如 `className`）发生变化时暂停。
+  - **节点移除**：当节点从 DOM 中被移除时暂停。
+
+![Dom break on](/static/blogs/dev-tool/dom-break-on.png)
+
+## Network 面板
+
+**模拟离线和限制带宽**：重现缓慢连接或离线场景以测试应用程序的行为。
+
+- `Network` 面板 → `throttle` 下拉菜单 → 选择 `Slow 4G`, `Fast 4G`, `Offline` 或创建自定义配置文件。
+
+![Network throttle](/static/blogs/dev-tool/network-throttle.gif)
+
+**定位请求来源**：查看网络请求是从哪里触发的。
+
+- `Network` 面板 → 选择一个请求 → 检查 `Initiator` 以查看调用栈 → 点击以跳转到源代码。
+
+![Network initiator](/static/blogs/dev-tool/network-initiator.png)
+
+**在 DevTools 打开期间禁用缓存**：
+
+- `Network` 面板 → 勾选 `Disable cache` 以避免调试期间出现过期的资源。
+
+![Disable cache](/static/blogs/dev-tool/network-disable-cache.png)
+
+**保留日志**：跨页面重载保持 `Network` 和 `Console` 日志。
+
+- `Network/Console` 面板 → 勾选 `Preserve log`
+
+![Preserve log](/static/blogs/dev-tool/preserve-log.png)
+
+**以 fetch/cURL 格式复制**：
+
+- `Network` 面板 → 右键点击 → `Copy` → `Copy as fetch` 或 `Copy as cURL` 用于可复现的请求。
+- 适用于共享请求或调试 API 调用。
+
+![Network copy](/static/blogs/dev-tool/network-copy.png)
+
+**阻止请求**：
+
+- `Network` 面板 → 右键点击一个请求 → `Block request domain` 或 `Block request URL`
+- 添加模式（例如 `*.analytics*`）以模拟第三方失败。
+- 适用于测试应用程序如何处理缺失资源
+
+![Network block request](/static/blogs/dev-tool/network-block-request.png)
+
+**自定义列**：
+
+- `Network` 面板 → 右键点击列标题 → 勾选所需的列。
+
+![Network customize columns](/static/blogs/dev-tool/network-customize-columns.gif)
+
+**网络摘要**：在面板底部查看关键指标。
+
+![Network resources info](/static/blogs/dev-tool/network-resources-info.png)
+
+从左到右：
+
+- **Requests**：请求总数（仅统计 DevTools 打开后的请求）
+- **Transferred**：通过网络发送的压缩数据大小
+- **Resources**：所有资源的未压缩总大小
+- **Finished event**：最后一个资源加载完成的时间
+- **DOMContentLoaded event**：DOMContentLoaded 事件触发时间
+- **Load event**：load 事件触发时间
+
+## 渲染
+
+**渲染工具**：可视化性能问题。
+
+- 命令菜单 (Cmd+Shift+P) → `Show Rendering` → 启用：
+  - **Paint flashing**：绿色高亮显示重绘区域
+  - **Layout shift regions**：高亮意外偏移（CLS 调试）
+  - **Frame Rendering Stats**：显示 FPS 和 GPU 使用情况
+
+![Rendering tools](/static/blogs/dev-tool/rendering.png)
+
+## 性能基础
+
+**记录性能追踪**：
+
+- `Performance` 面板 → 交互时记录 → 停止；检查主线程活动、截图轨道和 Web Vitals 指标
+
+**为真实性进行 CPU 节流**：
+
+- `Performance` 面板 → "CPU"下拉菜单 → 节流（例如，4×）以暴露低端设备上的时序问题
+
+![Performance CPU throttling](/static/blogs/dev-tool/performance-cpu-throttling.gif)
+
+## 控制台工具
+
+DevTools Console 在没有任何库抢占这些快捷键时提供强大的快捷方式：
+
+**`$` / `$$`**：`querySelector` 和 `querySelectorAll` 的快捷方式（返回真正的数组，而非 NodeList）。
+
+```js
+// Get all links
+console.log($$('a').map((el) => el.href))
+```
+
+**`$0` 到 `$4`**：指向 Elements 面板中最后选中的 5 个元素。
+
+**`$_`**：最后评估的控制台表达式的结果。
+
+**`copy(obj)`**：复制任何对象到剪贴板（甚至为您格式化 JSON）。
+
+## 参考文献
+
+- [Chrome DevTools 文档](https://developer.chrome.com/docs/devtools/)
+- [Network 面板参考](https://developer.chrome.com/docs/devtools/network/)
+- [Rendering Tools](https://developer.chrome.com/docs/devtools/rendering/)
+- [Console 实用工具 API 参考](https://developer.chrome.com/docs/devtools/console/utilities/)
+- [Performance Features](https://developer.chrome.com/docs/devtools/performance/)

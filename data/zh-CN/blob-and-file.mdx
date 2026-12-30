@@ -1,0 +1,357 @@
+---
+title: 'Blob 和 File：在 JavaScript 中处理二进制数据'
+summary: '详解 JavaScript 的 Blob 和 File API，包括创建对象 URL、读取文件、上传图片和配置 PDF.js Worker。'
+---
+
+`Blob` 保存不可变的二进制数据。`File` 还记录文件名和修改时间等信息，通常来自文件选择框或拖放操作。下面围绕几个常见选择展开：如何读取字节、如何用对象 URL 预览内容，以及如何直接发送二进制数据而不必先转成文本。
+
+# Blob API
+
+## 什么是 Blob？
+
+**`Blob`** 对象表示不可变的原始二进制数据。可以把它看作类似文件的数据容器，支持以下操作：
+
+- 作为文本或二进制读取
+- 转换为用于处理的流
+- 传给接受 Blob 的 API。如果 API 需要文件名或其他元数据，可能就得传入 File 对象
+
+## 创建 Blob
+
+```js
+// From JSON data
+const obj = { hello: 'world' }
+const jsonBlob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' })
+
+/**
+ *  Blob {
+ *    size: 22, // in bytes
+ *    type: 'application/json'
+ *  }
+ */
+
+// From text
+const textBlob = new Blob(['Hello, world!'], { type: 'text/plain' })
+// From array buffer (binary data)
+const buffer = new ArrayBuffer(8)
+const binaryBlob = new Blob([buffer], { type: 'application/octet-stream' })
+```
+
+## 读取 Blob
+
+### FileReader API
+
+您可以使用 `FileReader` API 读取 Blob 数据：
+
+```js
+const reader = new FileReader()
+reader.onload = (e) => {
+  console.log('Blob data as text:', e.target.result)
+}
+reader.readAsText(jsonBlob) // Read as text
+```
+
+### 从 Blob 创建对象 URL
+
+`URL.createObjectURL()` 生成一个临时 URL，引用 Blob 数据：
+
+```js
+const blob = new Blob([JSON.stringify({ hello: 'world' })], {
+  type: 'application/json',
+})
+
+// Create a URL: "blob:https://example.com/ff415f41-2b1b-4e47-bc1c-37112e0ff4b2"
+const blobUrl = URL.createObjectURL(blob)
+
+// Use the URL (e.g., for downloads)
+const link = document.createElement('a')
+link.href = blobUrl
+link.download = 'data.json'
+link.click()
+
+// Clean up - important for memory management!
+URL.revokeObjectURL(blobUrl)
+```
+
+**重要：** 完成时始终撤销对象 URL 以防止内存泄漏。URL 在文档卸载或您明确撤销之前保持有效。
+
+# File API
+
+## 理解 File 对象
+
+**`File`** 对象是一种特殊的 Blob，额外包含文件名、修改日期等元数据。文件通常来自以下途径：
+
+- `<input type="file">` 元素
+- 拖放操作
+- 用于测试或数据生成的程序化创建
+
+## 程序化创建文件
+
+```js
+const file = new File(
+  ['hello', 'world'], // Array of content parts
+  'test.txt', // Filename
+  {
+    type: 'text/plain',
+    lastModified: Date.now(),
+  }
+)
+
+/**
+ * File {
+ *   name: "test.txt",
+ *   lastModified: 1594093337229,
+ *   lastModifiedDate: Tue Jul 07 2020 11:42:17 GMT+0800 (China Standard Time),
+ *   size: 10,
+ *   type: "text/plain"
+ * }
+ */
+```
+
+## FileReader API
+
+**`FileReader`** 异步读取文件内容并将其转换为不同格式：
+
+```js
+// Choose one method for each read operation.
+const reader = new FileReader()
+reader.onload = () => console.log(reader.result)
+reader.onerror = () => console.error(reader.error)
+reader.readAsDataURL(file)
+
+// Alternatives, using separate readers:
+const textReader = new FileReader()
+textReader.readAsText(file)
+const bufferReader = new FileReader()
+bufferReader.readAsArrayBuffer(file)
+```
+
+不要在 `readyState` 为 `LOADING` 时启动对同一 reader 的另一个读取；在此情况下，[File API](https://www.w3.org/TR/FileAPI/) 需要 `InvalidStateError`。对于文本或字节，`await file.text()` 和 `await file.arrayBuffer()` 是替代方案。
+
+## 使用对象 URL 预览上传的图片
+
+一个对象 URL 引用文件而无需首先将其内容编码为 base64 字符串：
+
+[preview-image](demo://blob-and-file/preview-image.tsx)
+
+**Object URLs 的优势：**
+
+- 即时预览（无需编码）
+- 内存高效
+- 无 base64 膨胀
+- 避免一个大编码字符串。解码和显示图片仍然消耗资源
+
+## 使用 base64 预览上传的图片
+
+当您需要实际数据时（例如，用于上传、存储或操作）：
+
+[preview-base64](demo://blob-and-file/preview-base64.tsx)
+
+**何时使用 readAsDataURL：**
+
+- 需要 base64 以用于要求它的 API
+- 把数据发送到只接受文本的存储接口。IndexedDB 本身就可以存储 Blob 对象
+- 在 JSON 负载中发送图片
+- 上传前的图像操作
+
+**缺点：**
+
+- 比对象 URL 慢
+- 庞大的 base64 字符串（比二进制大 33%）
+- 更高的内存占用
+
+## 历史案例：带有 webpack 的 PDF.js worker
+
+以下写法适用于使用 webpack 和 raw-loader 4 的旧版 PDF.js 2.x 项目，其中的 Worker 以经典脚本方式加载。现在使用模块 Worker 的项目应参考与安装版本和打包工具对应的 [PDF.js 示例](https://github.com/mozilla/pdf.js/tree/master/examples)。问题的根源是打包时没有把 Worker 文件输出到服务器能访问的路径。使用 webpack 等打包工具时，直接指定静态文件路径的传统做法可能失效：
+
+### 问题所在
+
+```js
+import * as pdfjsLib from 'pdfjs-dist'
+
+// ❌ This breaks after bundling - path becomes incorrect
+pdfjsLib.GlobalWorkerOptions.workerSrc = './node_modules/pdfjs-dist/build/pdf.worker.js'
+```
+
+**问题：**
+
+- 相对路径在生产构建中无法工作
+- worker 文件可能未复制到 dist 文件夹
+- CDN 托管使路径问题更加复杂
+
+### 解决方案：Blob URL
+
+将 worker 代码转换为 Blob 并创建对象 URL：
+
+```js
+import * as pdfjsLib from 'pdfjs-dist'
+// Use raw-loader to import worker code as a string
+import pdfjsWorker from 'raw-loader!pdfjs-dist/build/pdf.worker.min.js'
+
+// Create Blob from worker code
+const pdfjsWorkerBlob = new Blob([pdfjsWorker], {
+  type: 'application/javascript',
+})
+
+// Generate object URL
+const pdfjsWorkerBlobURL = URL.createObjectURL(pdfjsWorkerBlob)
+
+// Set worker source
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerBlobURL
+```
+
+在 worker 需要时保持 Blob URL 存活。在 worker 被销毁后撤销它；立即撤销可能会阻止 worker 加载。您的 Content Security Policy 也必须允许您选择的 worker 源。
+
+## 最佳实践
+
+### 1. 始终清理对象 URL
+
+对象 URL 应在其预览生命周期内保持有效。返回一个清理函数，以便调用者在预览被替换或移除时释放它：
+
+```js
+function showBlobPreview(img, blob) {
+  const url = URL.createObjectURL(blob)
+  img.src = url
+  return () => {
+    if (img.src === url) img.removeAttribute('src')
+    URL.revokeObjectURL(url)
+  }
+}
+
+const disposePreview = showBlobPreview(img, blob)
+// Call disposePreview() when replacing the preview or unmounting its component.
+```
+
+### 2. 验证文件类型
+
+```js
+function handleFile(file) {
+  const allowedTypes = ['image/png', 'image/jpeg', 'image/gif']
+
+  if (!allowedTypes.includes(file.type)) {
+    alert('Please upload PNG, JPEG, or GIF images only')
+    return
+  }
+
+  // Process file...
+}
+```
+
+### 3. 检查文件大小
+
+```js
+function handleFile(file) {
+  const maxSize = 5 * 1024 * 1024 // 5MB
+
+  if (file.size > maxSize) {
+    alert('File size must be less than 5MB')
+    return
+  }
+
+  // Process file...
+}
+```
+
+### 4. 优雅地处理错误
+
+```js
+const reader = new FileReader()
+
+reader.onload = (e) => {
+  // Success handler
+}
+
+reader.onerror = () => {
+  console.error('Failed to read file:', reader.error)
+  alert('Error reading file. Please try again.')
+}
+
+reader.onabort = () => {
+  console.log('File reading aborted')
+}
+
+reader.readAsDataURL(file)
+```
+
+### 5. 根据您的使用场景采用适当的方法
+
+```js
+// Quick preview - use Object URL
+function previewImage(file) {
+  return showBlobPreview(img, file) // Caller owns the returned cleanup function.
+}
+
+// Upload to API - use FormData (keeps as binary)
+function uploadImage(file) {
+  const formData = new FormData()
+  formData.append('image', file)
+  fetch('/upload', { method: 'POST', body: formData })
+}
+
+// For a text-only storage interface, encode as base64
+function storeImage(file) {
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    // Store e.target.result in database
+  }
+  reader.readAsDataURL(file)
+}
+```
+
+## 常见使用场景总结
+
+**图像上传预览：** 使用 `URL.createObjectURL()` 进行即时、高效的预览
+**文件下载：** 用数据创建 Blob，生成对象 URL，触发下载
+**PDF worker 设置：** 将 worker 代码打包为 Blob 以避免路径问题
+**API 上传：** 使用包含 File 对象的 FormData（无需转换）
+**存入数据库：** 在无法使用二进制存储时，使用 FileReader 配合 base64
+
+# URL 基础
+
+## 处理 URLSearchParams
+
+**`URL`** 接口提供了解析、构造和操作 URL 的工具。通过 `searchParams` 属性可以访问查询参数：
+
+```js
+const url = new URL('https://www.google.com:443/index.html?a=1&b=2#hash')
+
+/**
+ *  URL {
+ *    href: "https://www.google.com/index.html?a=1&b=2#hash",
+ *    protocol: "https:",
+ *    username: "",
+ *    password: "",
+ *    hash: "#hash",
+ *    origin: "https://www.google.com", // default HTTPS port is omitted
+ *    host: "www.google.com", // a non-default port would be retained
+ *    hostname: "www.google.com",           // without port, without protocol
+ *    port: "", // 443 is the default for HTTPS
+ *    pathname: "/index.html",
+ *    search: "?a=1&b=2",
+ *    searchParams: URLSearchParams {}
+ *  }
+ */
+
+// Read query parameters
+url.searchParams.get('a') // '1'
+url.searchParams.has('b') // true
+url.searchParams.getAll('a') // ['1']
+
+// Modify query parameters
+url.searchParams.set('c', '3')
+url.searchParams.delete('a')
+url.searchParams.append('d', '4')
+
+console.log(url.href) // Updated URL with new parameters
+```
+
+**使用场景：**
+
+- 从当前页面 URL 读取查询参数
+- 为 API 请求动态构建 URL
+- 处理分页、过滤器和搜索参数
+
+# 结论
+
+使用 `Blob` 来存储二进制数据，在需要文件名和修改元数据时使用 `File`。根据接收 API 接受的内容选择下一步：用于预览的对象 URL、用于文件上传的 `FormData`，或当您需要检查内容时的文本和字节。仅在目的地需要文本表示时才转换为 base64。
+
+在其消费者需要时保持每个对象 URL 的存活，然后在预览被移除或工作进程销毁时撤销它。这使文件工作流专注于当前操作，并为临时 URL 提供明确的生命周期。

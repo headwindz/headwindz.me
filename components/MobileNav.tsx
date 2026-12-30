@@ -1,4 +1,5 @@
 'use client'
+import { useMessages } from './LocaleProvider'
 
 import { Dialog, DialogPanel, DialogTitle, Transition, TransitionChild } from '@headlessui/react'
 import { Fragment, useState } from 'react'
@@ -6,13 +7,14 @@ import Link from './Link'
 import headerNavLinks from '@/data/headerNavLinks'
 
 const MobileNav = () => {
+  const t = useMessages().nav
   const [navShow, setNavShow] = useState(false)
   const onToggleNav = () => setNavShow((status) => !status)
 
   return (
     <>
       <button
-        aria-label="Toggle Menu"
+        aria-label={t.menu}
         onClick={onToggleNav}
         aria-expanded={navShow}
         className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md hover:bg-gray-100 sm:hidden dark:hover:bg-gray-900"
@@ -56,7 +58,7 @@ const MobileNav = () => {
             unmount={false}
           >
             <DialogPanel className="fixed top-0 left-0 z-70 h-dvh w-full bg-white duration-300 dark:bg-gray-950">
-              <DialogTitle className="sr-only">Main navigation</DialogTitle>
+              <DialogTitle className="sr-only">{t.main}</DialogTitle>
               <nav className="flex h-full flex-col items-start gap-2 overflow-y-auto px-8 pt-24 pb-8 text-left">
                 {headerNavLinks.map((link) => (
                   <Link
@@ -65,14 +67,14 @@ const MobileNav = () => {
                     className="hover:text-primary-500 dark:hover:text-primary-400 py-3 pr-4 text-2xl font-semibold tracking-tight text-gray-900 dark:text-gray-100"
                     onClick={onToggleNav}
                   >
-                    {link.label}
+                    {t[link.label]}
                   </Link>
                 ))}
               </nav>
 
               <button
                 className="hover:text-primary-500 dark:hover:text-primary-400 fixed top-7 right-4 z-80 h-16 w-16 cursor-pointer p-4 text-gray-900 dark:text-gray-100"
-                aria-label="Close menu"
+                aria-label={t.close}
                 onClick={onToggleNav}
               >
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">

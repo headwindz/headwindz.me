@@ -1,9 +1,11 @@
 'use client'
+import { useMessages } from './LocaleProvider'
 
 import siteMetadata from '@/data/siteMetadata'
 import { useEffect, useState } from 'react'
 
 const ScrollTopAndComment = () => {
+  const t = useMessages().nav
   const [show, setShow] = useState(false)
 
   useEffect(() => {
@@ -29,7 +31,7 @@ const ScrollTopAndComment = () => {
     <div className="fixed right-4 bottom-4 z-40 flex flex-col gap-3">
       {siteMetadata.comments?.provider && (
         <button
-          aria-label="Scroll To Comment"
+          aria-label={t.comments}
           onClick={handleScrollToComment}
           className="hidden h-11 w-11 items-center justify-center rounded-full bg-gray-200 text-gray-600 transition-colors hover:bg-gray-300 dark:bg-gray-700 dark:text-gray-400 dark:hover:bg-gray-600 [body:has(#comment)_&]:flex"
         >
@@ -43,7 +45,7 @@ const ScrollTopAndComment = () => {
         </button>
       )}
       <button
-        aria-label="Scroll To Top"
+        aria-label={t.top}
         onClick={handleScrollTop}
         className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-gray-200 text-gray-600 transition-colors hover:bg-gray-300 dark:bg-gray-700 dark:text-gray-400 dark:hover:bg-gray-600"
       >

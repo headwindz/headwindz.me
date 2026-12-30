@@ -1,5 +1,7 @@
 'use client'
 
+import { localized, unlocalized } from '@/data/i18n'
+import { useLocale, useMessages } from '@/components/LocaleProvider'
 import PostPreviewList from '@/components/PostPreviewList'
 import HomeCommand from '@/components/HomeCommand'
 import { usePathname, useRouter } from 'next/navigation'
@@ -21,7 +23,8 @@ interface ListLayoutProps {
 }
 
 function Pagination({ totalPages, currentPage }: PaginationProps) {
-  const pathname = usePathname()
+  const pathname = unlocalized(usePathname())
+  const t = useMessages().posts
   const basePath = pathname
     .replace(/^\//, '') // Remove leading slash
     .replace(/\/page\/\d+\/?$/, '') // Remove any trailing /page
@@ -31,12 +34,12 @@ function Pagination({ totalPages, currentPage }: PaginationProps) {
 
   return (
     <nav
-      aria-label="Pagination"
+      aria-label={t.pages}
       className="flex items-center justify-between border-t border-gray-200 py-2 dark:border-gray-800"
     >
       {!prevPage && (
         <button className="min-h-11 cursor-auto disabled:opacity-50" disabled={!prevPage}>
-          Previous
+          {t.previous}
         </button>
       )}
       {prevPage && (
@@ -45,18 +48,18 @@ function Pagination({ totalPages, currentPage }: PaginationProps) {
           className="inline-flex min-h-11 items-center"
           rel="prev"
         >
-          Previous
+          {t.previous}
         </Link>
       )}
-      <span>{`${currentPage} of ${totalPages}`}</span>
+      <span>{t.page(currentPage, totalPages)}</span>
       {!nextPage && (
         <button className="min-h-11 cursor-auto disabled:opacity-50" disabled={!nextPage}>
-          Next
+          {t.next}
         </button>
       )}
       {nextPage && (
         <Link href={`/${basePath}/page/${currentPage + 1}`} rel="next">
-          Next
+          {t.next}
         </Link>
       )}
     </nav>
@@ -69,7 +72,9 @@ export default function ListLayoutWithTags({
   initialDisplayPosts = [],
   pagination,
 }: ListLayoutProps) {
-  const pathname = usePathname()
+  const pathname = unlocalized(usePathname())
+  const t = useMessages().posts
+  const lang = useLocale()
   const router = useRouter()
   const tagCounts = tagData as Record<string, number>
   const tagKeys = Object.keys(tagCounts)
@@ -83,15 +88,17 @@ export default function ListLayoutWithTags({
         <div className="archive-heading">
           <h1 className="journal-page-title">{title}</h1>
           <label className="topic-picker">
-            <span>Topic</span>
+            <span>{t.topic}</span>
             <select
-              aria-label="Browse posts by topic"
+              aria-label={t.browse}
               value={pathname.split('/tags/')[1]?.split('/')[0] || ''}
               onChange={(event) =>
-                router.push(event.target.value ? `/tags/${event.target.value}` : '/blog')
+                router.push(
+                  localized(event.target.value ? `/tags/${event.target.value}` : '/blog', lang)
+                )
               }
             >
-              <option value="">All posts</option>
+              <option value="">{t.all}</option>
               {sortedTags.map((tag) => (
                 <option key={tag} value={slug(tag)}>
                   {tag} ({tagCounts[tag]})

@@ -134,6 +134,17 @@ export const Blog = defineDocumentType(() => ({
   },
 }))
 
+export const Translation = defineDocumentType(() => ({
+  name: 'Translation',
+  filePathPattern: 'zh-CN/**/*.mdx',
+  contentType: 'mdx',
+  fields: {
+    title: { type: 'string', required: true },
+    summary: { type: 'string', required: true },
+  },
+  computedFields,
+}))
+
 export const Authors = defineDocumentType(() => ({
   name: 'Authors',
   filePathPattern: 'authors/**/*.mdx',
@@ -155,7 +166,7 @@ export const Authors = defineDocumentType(() => ({
 
 export default makeSource({
   contentDirPath: 'data',
-  documentTypes: [Blog, Authors],
+  documentTypes: [Blog, Authors, Translation],
   disableImportAliasWarning: true,
   mdx: {
     cwd: process.cwd(),

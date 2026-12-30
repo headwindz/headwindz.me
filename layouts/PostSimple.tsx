@@ -1,3 +1,4 @@
+import { messages, type Locale } from '@/data/i18n'
 import { ReactNode } from 'react'
 import { formatDate } from 'pliny/utils/formatDate'
 import { CoreContent } from 'pliny/utils/contentlayer'
@@ -10,14 +11,16 @@ import siteMetadata from '@/data/siteMetadata'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 
 interface LayoutProps {
+  lang: Locale
   content: CoreContent<Blog>
   children: ReactNode
   next?: { path: string; title: string }
   prev?: { path: string; title: string }
 }
 
-export default function PostLayout({ content, next, prev, children }: LayoutProps) {
+export default function PostLayout({ lang, content, next, prev, children }: LayoutProps) {
   const { path, slug, date, updatedAt, title, tags, readingTime, toc } = content
+  const t = messages(lang)
   const basePath = path.split('/')[0]
   return (
     <>
@@ -25,18 +28,18 @@ export default function PostLayout({ content, next, prev, children }: LayoutProp
         <header className="article-masthead">
           <div className="article-topline">
             <Link href={`/${basePath}`}>
-              <ArrowLeft size={16} aria-hidden="true" /> All blogs
+              <ArrowLeft size={16} aria-hidden="true" /> {t.posts.back}
             </Link>
-            <time dateTime={date}>{formatDate(date, siteMetadata.locale)}</time>
+            <time dateTime={date}>{formatDate(date, t.dateLocale)}</time>
           </div>
           <h1>{title}</h1>
           <div className="article-provenance">
             <Link href={'/about'}>{siteMetadata.author}</Link>
-            <span>{readingTime?.text}</span>
+            <span>{t.posts.duration(readingTime)}</span>
             {updatedAt && (
               <span>
-                Updated{' '}
-                <time dateTime={updatedAt}>{formatDate(updatedAt, siteMetadata.locale)}</time>
+                {t.posts.updated}{' '}
+                <time dateTime={updatedAt}>{formatDate(updatedAt, t.dateLocale)}</time>
               </span>
             )}
             {tags?.length > 0 && (
@@ -63,7 +66,7 @@ export default function PostLayout({ content, next, prev, children }: LayoutProp
           {prev && (
             <Link href={`/${prev.path}`}>
               <span>
-                <ArrowLeft size={16} aria-hidden="true" /> Previous Post
+                <ArrowLeft size={16} aria-hidden="true" /> {t.posts.prevPost}
               </span>
               <strong>{prev.title}</strong>
             </Link>
@@ -71,7 +74,7 @@ export default function PostLayout({ content, next, prev, children }: LayoutProp
           {next && (
             <Link href={`/${next.path}`}>
               <span>
-                Next Post <ArrowRight size={16} aria-hidden="true" />
+                {t.posts.nextPost} <ArrowRight size={16} aria-hidden="true" />
               </span>
               <strong>{next.title}</strong>
             </Link>

@@ -1,0 +1,431 @@
+---
+title: '抽象语法树（AST）入门'
+summary: '通过实际示例了解抽象语法树，并用它自动转换 JavaScript 代码。'
+---
+
+# 什么是抽象语法树？
+
+**抽象语法树 (AST)** 是源代码结构的树形表示。树中的每个节点都表示源代码中出现的某个构造。`abstract` 意味着它不表示真实语法的每一个细节（如分号或括号），而是专注于结构和语义内容。
+
+ASTs 是现代 JavaScript 工具如何工作的基础：
+
+- **Linters** (例如 ESLint) - 分析代码以查找错误和样式违规
+- **Formatters** (例如 Prettier) - 一致地重新格式化代码
+- **Transpilers** (例如 Babel) - 将现代 JS 转换为向后兼容的版本
+- **Bundlers** (例如 Webpack、Rollup) - 分析依赖并优化代码
+- **Codemods** - 自动化大规模代码重构
+
+# 为什么使用 AST 而不是正则表达式？
+
+虽然正则表达式可用于简单的文本替换，但 ASTs 提供：
+
+- **结构理解** - 确切知道每段代码代表什么
+- **可靠性** - 处理边缘情况、嵌套结构和复杂语法
+- **精确性** - 仅转换您意图的部分，避免错误匹配
+- **可维护性** - 更容易理解和扩展转换
+
+# 现实世界的实际用例
+
+我有幸重构了一个名为 [arco.design](https://github.com/arco-design/arco-design) 的开源组件库中演示文稿的编写。遗留的演示文稿使用 `ReactDOM.render` 与 `magic container variable` 来挂载组件，但我希望将它们转换为自包含且语法完整的函数组件，以便在现代框架中轻松渲染。正如在此 [arco-design demo refactor pull request](https://github.com/arco-design/arco-design/pull/1003) 中所示的差异所表明的那样，有数百个这样的演示文件，手动执行此操作既繁琐又容易出错。使用 AST 转换，我可靠且高效地自动化了此次重构。我将逐步介绍构建该 AST 转换的整个过程。
+
+**Before**
+
+```jsx
+// Legacy demo code using ReactDOM.render with magic container variable
+import { Button, Space } from '@arco-design/web-react'
+
+ReactDOM.render(
+  <Space size="large">
+    <Button type="primary">Primary</Button>
+    <Button type="secondary">Secondary</Button>
+    <Button type="dashed">Dashed</Button>
+    <Button type="outline">Outline</Button>
+    <Button type="text">Text</Button>
+  </Space>,
+  // Magic variable representing the mount point
+  CONTAINER
+)
+```
+
+**After**
+
+```jsx
+// Self-contained functional component with export
+import { Button, Space } from '@arco-design/web-react'
+
+const App = () => {
+  return (
+    <Space size="large">
+      <Button type="primary">Primary</Button>
+      <Button type="secondary">Secondary</Button>
+      <Button type="dashed">Dashed</Button>
+      <Button type="outline">Outline</Button>
+      <Button type="text">Text</Button>
+    </Space>
+  )
+}
+
+export default App
+```
+
+# 逐步构建 AST 转换
+
+让我们将转换过程分解为易于消化的步骤。
+
+## Babel 工作流图
+
+```text
+source code
+  -> @babel/parser: parse to AST
+AST
+  -> @babel/traverse: find + transform nodes
+modified AST
+  -> @babel/generator: generate code from modified AST
+target code
+```
+
+## 安装依赖项
+
+首先，安装所需的包：
+
+```bash
+npm install @babel/parser @babel/traverse @babel/generator
+```
+
+这三个包协同工作：
+
+- `@babel/parser` - 将代码字符串转换为 AST
+- `@babel/traverse` - 遍历并修改 AST
+- `@babel/generator` - 将 AST 转换回代码
+
+> **注意：** 这些示例使用 JavaScript。对于 TypeScript 代码转换，请使用 `@babel/parser` 配合 `typescript` 插件，或直接使用 TypeScript 编译器 API。
+
+## 步骤 1：将代码解析为 AST
+
+将源代码字符串转换为结构化树表示。
+
+```js
+const babelParser = require('@babel/parser')
+
+const code = `
+import { Button, Space } from '@arco-design/web-react';
+
+ReactDOM.render(
+  <Space size="large">
+    <Button type="primary">Primary</Button>
+    <Button type="secondary">Secondary</Button>
+    <Button type="dashed">Dashed</Button>
+    <Button type="outline">Outline</Button>
+    <Button type="text">Text</Button>
+  </Space>,
+  CONTAINER
+);
+`
+
+const ast = babelParser.parse(code, {
+  sourceType: 'module', // Enable ES6 imports/exports
+  plugins: ['jsx'], // Enable JSX syntax parsing
+})
+```
+
+解析器读取代码并创建抽象语法树（AST），其中每个 JavaScript 构造（导入、函数调用、JSX）都变成一个节点。我们指定 `sourceType: 'module'` 以支持 ES6 导入，并添加 `jsx` 插件来解析 React 的 JSX 语法。
+
+为了在编写转换之前更好地理解代码如何转换为 AST 节点，我们可以使用 [AST Explorer](https://astexplorer.net/) 通过视觉探索来查看 AST 结构：
+
+1. 访问 [astexplorer.net](https://astexplorer.net/)
+2. 将您的代码粘贴到编辑器中
+3. 查看实时 AST 可视化视图
+4. 悬停在节点上以查看其类型和属性
+
+![AST Explorer interface showing JavaScript code on left and corresponding abstract syntax tree visualization on right](/static/blogs/ast.gif)
+
+## 步骤 2：识别目标模式
+
+在 AST 中找到目标 `ReactDOM.render()` 调用。
+
+```js
+const traverse = require('@babel/traverse').default
+
+traverse(ast, {
+  CallExpression(path) {
+    // This visitor runs for every function call in the code
+    // Check if this is ReactDOM.render()
+    const isReactDOMRender =
+      path.get('callee').isMemberExpression() &&
+      path.get('callee.object').isIdentifier({ name: 'ReactDOM' }) &&
+      path.get('callee.property').isIdentifier({ name: 'render' })
+
+    if (isReactDOMRender) {
+      console.log('Found ReactDOM.render call!')
+      // We'll transform it in the next steps
+    }
+  },
+})
+```
+
+`traverse` 使用访问者模式遍历 AST。我们的 `CallExpression` 访问者检查每个函数调用。我们检查它是否为 `MemberExpression`（类似于 `obj.method`），其中对象是 `ReactDOM` 且属性是 `render`。
+
+## 步骤 3：提取 JSX 元素
+
+获取传递给 `ReactDOM.render()` 的 JSX。
+
+```js
+traverse(ast, {
+  CallExpression(path) {
+    if (/* ...same checks as above... */) {
+      // ReactDOM.render takes the JSX as its first argument
+      const jsxElement = path.get('arguments.0').node
+      /**
+       * Get the first argument of the call expression, which is the JSX element.
+       * path.get('arguments.0') navigates to the first argument of the function call
+       * .node retrieves the actual AST node representing the JSX element.
+       */
+      console.log('JSX element type:', jsxElement.type) // JSXElement
+    }
+  }
+})
+```
+
+`ReactDOM.render()` 接受两个参数：要渲染的 JSX 和 DOM 容器。我们使用 `path.get('arguments.0')` 访问第一个参数（即 JSX），并使用 `.node` 获取实际的 AST 节点。
+
+## 步骤 4：创建函数组件 AST
+
+构建 `const App = () => { return <JSX> }` 的 AST 节点。
+
+```js
+const componentName = 'App'
+
+const component = {
+  type: 'VariableDeclaration', // const ...
+  kind: 'const',
+  declarations: [
+    {
+      type: 'VariableDeclarator', // App = ...
+      id: {
+        type: 'Identifier',
+        name: componentName,
+      },
+      init: {
+        type: 'ArrowFunctionExpression', // () => { ... }
+        params: [],
+        body: {
+          type: 'BlockStatement', // { ... }
+          body: [
+            {
+              type: 'ReturnStatement', // return ...
+              argument: jsxElement, // JSX we extracted earlier at step 3
+            },
+          ],
+        },
+      },
+    },
+  ],
+}
+```
+
+我们手动构造函数组件的 AST 结构。每个 JavaScript 构造都有对应的 AST 节点类型：
+
+- `VariableDeclaration` 对应 `const`
+- `VariableDeclarator` 对应赋值语句
+- `ArrowFunctionExpression` 对应箭头函数
+- `BlockStatement` 对应花括号块
+- `ReturnStatement` 对应返回语句
+
+## 步骤 5：创建导出语句
+
+构建 `export default App` 的 AST。
+
+```js
+const exportDefault = {
+  type: 'ExportDefaultDeclaration',
+  declaration: {
+    type: 'Identifier',
+    name: componentName,
+  },
+}
+```
+
+一个 `ExportDefaultDeclaration` 节点代表 `export default`。其 `declaration` 字段指向我们要导出的内容——在本例中，是一个引用组件名称的 `Identifier`。
+
+## 步骤 6：修改程序
+
+移除旧代码并添加我们的新组件。
+
+```js
+traverse(ast, {
+  CallExpression(path) {
+    if (/* ...ReactDOM.render checks... */) {
+      // Get the root Program node
+      const program = path.findParent((p) => p.isProgram())
+
+      // Remove the ReactDOM.render() call
+      path.remove()
+
+      // Add the new component in step 4
+      program.node.body.push(component)
+      // Add the export statement in step 5
+      program.node.body.push(exportDefault)
+    }
+  }
+})
+```
+
+我们向上导航至 `Program` 节点（AST 的根），从树中移除 `ReactDOM.render()` 调用，并将我们的新组件和导出语句附加到程序的主体中。
+
+## 步骤 7：生成转换后的代码
+
+将修改后的 AST 转回 JavaScript 代码。
+
+```js
+const generator = require('@babel/generator').default
+
+const output = generator(ast, {}, code)
+console.log(output.code)
+```
+
+`@babel/generator` 遍历 AST 并将每个节点转回源代码。它处理格式化，但可能无法完全匹配原始代码。
+
+**输出：**
+
+```js
+import { Button, Space } from '@arco-design/web-react'
+
+const App = () => {
+  return (
+    <Space size="large">
+      <Button type="primary">Primary</Button>
+      <Button type="secondary">Secondary</Button>
+      <Button type="dashed">Dashed</Button>
+      <Button type="outline">Outline</Button>
+      <Button type="text">Text</Button>
+    </Space>
+  )
+}
+
+export default App
+```
+
+## 完整解决方案
+
+现在理解了每一步之后，以下是整合在一个连贯脚本中的完整转换：
+
+```js
+const babelParser = require('@babel/parser')
+const traverse = require('@babel/traverse').default
+const generator = require('@babel/generator').default
+
+const code = `
+import { Button, Space } from '@arco-design/web-react';
+
+ReactDOM.render(
+  <Space size="large">
+    <Button type="primary">Primary</Button>
+    <Button type="secondary">Secondary</Button>
+    <Button type="dashed">Dashed</Button>
+    <Button type="outline">Outline</Button>
+    <Button type="text">Text</Button>
+  </Space>,
+  CONTAINER
+);
+`
+
+// Parse the code into an AST
+const ast = babelParser.parse(code, {
+  sourceType: 'module',
+  plugins: ['jsx'],
+})
+
+// Transform the AST
+traverse(ast, {
+  CallExpression(path) {
+    // Find ReactDOM.render() calls
+    if (
+      path.get('callee').isMemberExpression() &&
+      path.get('callee.object').isIdentifier({ name: 'ReactDOM' }) &&
+      path.get('callee.property').isIdentifier({ name: 'render' })
+    ) {
+      const componentName = 'App'
+      const jsxElement = path.get('arguments.0').node
+
+      // Create functional component: const App = () => { return <JSX> }
+      const component = {
+        type: 'VariableDeclaration',
+        kind: 'const',
+        declarations: [
+          {
+            type: 'VariableDeclarator',
+            id: { type: 'Identifier', name: componentName },
+            init: {
+              type: 'ArrowFunctionExpression',
+              params: [],
+              body: {
+                type: 'BlockStatement',
+                body: [
+                  {
+                    type: 'ReturnStatement',
+                    argument: jsxElement,
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      }
+
+      // Create export: export default App
+      const exportDefault = {
+        type: 'ExportDefaultDeclaration',
+        declaration: { type: 'Identifier', name: componentName },
+      }
+
+      // Modify the program
+      const program = path.findParent((p) => p.isProgram())
+      path.remove()
+      program.node.body.push(component)
+      program.node.body.push(exportDefault)
+    }
+  },
+})
+
+// Generate transformed code
+const output = generator(ast, {}, code)
+console.log(output.code)
+```
+
+# 常见 AST 节点类型参考
+
+在处理 JavaScript AST 时，您通常会遇到以下节点类型：
+
+| 节点类型                   | 代表                 | 示例                        |
+| -------------------------- | -------------------- | --------------------------- |
+| `Program`                  | 包含所有代码的根节点 | (整个文件)                  |
+| `ImportDeclaration`        | 导入语句             | `import React from 'react'` |
+| `ExportDefaultDeclaration` | 默认导出             | `export default App`        |
+| `VariableDeclaration`      | 变量声明             | `const x = 1`               |
+| `FunctionDeclaration`      | 函数定义             | `function foo() {}`         |
+| `ArrowFunctionExpression`  | 箭头函数             | `() => {}`                  |
+| `CallExpression`           | 函数调用             | `foo()`                     |
+| `MemberExpression`         | 属性访问             | `obj.prop`                  |
+| `Identifier`               | 变量/函数名称        | `myVariable`                |
+| `JSXElement`               | JSX 标签             | `<div>...</div>`            |
+| `BlockStatement`           | 代码块               | `{ ... }`                   |
+| `ReturnStatement`          | 返回语句             | `return value`              |
+
+# 最佳实践
+
+在与 AST 转换协作时，请遵循以下指南：
+
+1. **彻底测试** - AST 转换可能存在细微的边缘情况；编写全面的测试用例，并使用各种代码模式进行测试，包括嵌套结构、注释和不寻常的格式
+2. **优雅地处理错误** - 在转换过程中使用 try-catch 包裹，并在处理前验证输入
+3. **从简单开始** - 在 AST Explorer 中实验后再编写转换代码。在转换之前始终验证您对 AST 结构的假设
+4. **记录意图** - AST 代码可能很复杂；添加注释解释每个转换的作用
+
+# 进一步资源
+
+- [AST Explorer](https://astexplorer.net/) - 交互式 AST 可视化
+- [Babel Plugin Handbook](https://github.com/jamiebuilds/babel-handbook) - 深入探讨 Babel 插件
+- [jscodeshift](https://github.com/facebook/jscodeshift) - Facebook 发布的高级代码修改工具包
+
+# 结论
+
+ASTs 解锁了强大的代码转换能力，其功能远超正则表达式所能实现的范围。虽然学习曲线较陡峭，但其可靠性、精确性和可维护性使其成为任何严肃代码操作任务的职业选择。从简单的转换开始探索 ASTs，您将很快发现它们如何自动化繁琐的重构任务并确保整个代码库的一致性。
