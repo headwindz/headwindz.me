@@ -1,10 +1,12 @@
 'use client'
+import { useMessages } from './LocaleProvider'
 
 import { useEffect, useState, useId, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { useTheme } from 'next-themes'
 
 export default function ThemeSwitch() {
+  const t = useMessages().nav
   const maskId = useId()
   const [mounted, setMounted] = useState(false)
   const { setTheme, resolvedTheme } = useTheme()
@@ -49,8 +51,8 @@ export default function ThemeSwitch() {
       <button
         className="reading-light-switch relative grid h-13 w-[46px] cursor-pointer place-items-center"
         disabled={!mounted}
-        aria-label={light ? 'Switch to dark mode' : 'Switch to light mode'}
-        title={light ? 'Switch to dark mode' : 'Switch to light mode'}
+        aria-label={light ? t.dark : t.light}
+        title={light ? t.dark : t.light}
         onClick={toggle}
       >
         <svg

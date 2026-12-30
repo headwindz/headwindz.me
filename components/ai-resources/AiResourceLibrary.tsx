@@ -1,4 +1,6 @@
 'use client'
+import { useLocale } from '@/components/LocaleProvider'
+import { resourceMessages } from '@/data/i18n/resources'
 
 import { Suspense, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
@@ -23,6 +25,8 @@ function ResourceTags({
   active: AiTopic | ''
   onFilter: (tag: AiTopic | null) => void
 }) {
+  const t = resourceMessages(useLocale())
+  const aiCategories = t.categories
   const [expanded, setExpanded] = useState(false)
   const limit = 3
   const visible = expanded ? tags : tags.slice(0, limit)
@@ -37,7 +41,7 @@ function ResourceTags({
         <button
           key={key}
           type="button"
-          aria-label={`Filter by tag ${aiCategories[key]}`}
+          aria-label={t.filter + aiCategories[key]}
           aria-pressed={active === key}
           className="pointer-events-auto min-h-8 rounded-md border border-[var(--journal-rule)] px-2 text-left text-[var(--journal-muted)] hover:border-[var(--journal-muted)] hover:text-[var(--journal-accent)] aria-pressed:bg-[var(--notebook-note)] [@media(pointer:coarse)]:min-h-11"
           onClick={() => onFilter(active === key ? null : key)}
@@ -52,7 +56,7 @@ function ResourceTags({
           className="pointer-events-auto min-h-8 rounded-md px-2 font-semibold text-[var(--journal-accent)] hover:bg-[var(--notebook-note)] [@media(pointer:coarse)]:min-h-11"
           onClick={() => setExpanded(!expanded)}
         >
-          {expanded ? 'Show less' : `+${tags.length - limit} more`}
+          {expanded ? t.less : t.more(tags.length - limit)}
         </button>
       )}
     </>
@@ -60,13 +64,15 @@ function ResourceTags({
 }
 
 function Library({ selected, tag = '' }: { selected: AiCategory | ''; tag?: AiTopic | '' }) {
+  const t = resourceMessages(useLocale())
+  const aiCategories = t.categories
   const resultsStatus = useRef<HTMLParagraphElement>(null)
   const matches = aiResources.filter((resource) =>
     tag ? resource.tags.includes(tag) : !selected || resource.category === selected
   )
   const visibleCategories = selected ? [selected] : categories
   const count = matches.length
-  const countLabel = `${count} ${count === 1 ? 'resource' : 'resources'}`
+  const countLabel = t.count(count)
 
   function filterByTag(nextTag: AiTopic | null) {
     updateAiSearch({ category: null, tag: nextTag }, true)
@@ -74,16 +80,16 @@ function Library({ selected, tag = '' }: { selected: AiCategory | ''; tag?: AiTo
   }
 
   return (
-    <section className="px-4 py-5 sm:px-8 sm:py-7" aria-label="Resource catalog">
+    <section className="px-4 py-5 sm:px-8 sm:py-7" aria-label={t.catalog}>
       <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
         <label className="relative grid w-full max-w-72 gap-1 text-xs font-semibold text-[var(--journal-muted)]">
-          Topics
+          {t.topics}
           <select
             className="min-h-11 w-full cursor-pointer appearance-none truncate rounded-lg border border-[var(--journal-rule)] bg-[var(--journal-card)] bg-none py-2 pr-9 pl-3 text-base font-medium text-[var(--journal-ink)] focus:ring-0"
             value={selected}
             onChange={(event) => updateAiSearch({ category: event.target.value, tag: null }, true)}
           >
-            <option value="">All topics</option>
+            <option value="">{t.all}</option>
             {selected && !populatedCategories.includes(selected) && (
               <option value={selected}>{aiCategories[selected]}</option>
             )}
@@ -102,11 +108,12 @@ function Library({ selected, tag = '' }: { selected: AiCategory | ''; tag?: AiTo
         {tag && (
           <button
             type="button"
-            aria-label={`Remove tag ${aiCategories[tag]}`}
+            aria-label={t.remove + aiCategories[tag]}
             className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-[var(--journal-rule)] bg-[var(--notebook-note)] px-3 text-left text-sm text-[var(--journal-ink)] hover:border-[var(--journal-accent)]"
             onClick={() => filterByTag(null)}
           >
-            Tag: {aiCategories[tag]}
+            {t.tag}
+            {aiCategories[tag]}
             <X size={15} className="shrink-0" aria-hidden="true" />
           </button>
         )}
@@ -121,7 +128,7 @@ function Library({ selected, tag = '' }: { selected: AiCategory | ''; tag?: AiTo
       </p>
       {count === 0 && (
         <p className="border-t border-[var(--journal-rule)] py-4 text-sm text-[var(--journal-muted)]">
-          {tag ? 'No resources have this tag yet.' : 'No resources are filed under this topic yet.'}
+          {tag ? t.noTag : t.none}
         </p>
       )}
       {visibleCategories.map((category) => {
@@ -169,7 +176,7 @@ function Library({ selected, tag = '' }: { selected: AiCategory | ''; tag?: AiTo
                         <div className="pointer-events-none relative mt-auto flex flex-wrap items-center gap-1.5 pt-4 text-xs">
                           {format && (
                             <span className="inline-flex min-h-8 items-center rounded-md bg-[var(--notebook-note)] px-2 font-semibold text-[var(--journal-accent)]">
-                              {format}
+                              {t.format(format)}
                             </span>
                           )}
                           <ResourceTags tags={tags} active={tag} onFilter={filterByTag} />

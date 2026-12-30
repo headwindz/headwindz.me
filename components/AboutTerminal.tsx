@@ -1,4 +1,5 @@
 'use client'
+import { useMessages } from './LocaleProvider'
 
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { CornerDownLeft, Terminal } from 'lucide-react'
@@ -51,6 +52,7 @@ export default function AboutTerminal({
   children: ReactNode
 }) {
   const input = useRef<HTMLInputElement>(null)
+  const t = useMessages().profile
   const [view, setView] = useState<View>('whoami')
   const [command, setCommand] = useState('')
   const [message, setMessage] = useState('')
@@ -65,9 +67,9 @@ export default function AboutTerminal({
     const nextView = views.find((item) => item === value || displayCommand(item) === value)
     if (nextView) {
       setView(nextView)
-      setMessage(`Showing ${nextView}.`)
+      setMessage(t.showing(t[nextView]))
     } else {
-      setMessage(`Unknown command: ${raw.trim()}.`)
+      setMessage(t.unknown(raw.trim()))
     }
     setHistory((previous) => [...previous.slice(-19), raw.trim()])
     setHistoryIndex(-1)
@@ -82,7 +84,7 @@ export default function AboutTerminal({
     <section
       className="overflow-hidden rounded-[14px] border border-[#44534a] bg-[#18201d] font-mono text-sm text-[#dce7df] selection:bg-[#f3d56b] selection:text-[#18201d] max-sm:text-[0.8rem] [&_.terminal-section]:mt-0! [&_.terminal-section]:border-t-0! [&_.terminal-section]:pt-0! [&_.terminal-section_h2]:text-[#f3d56b] [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-3 [&_a:focus-visible]:outline-[#c0df99] [&:not([data-view='opensource'])_.terminal-opensource]:hidden [&:not([data-view='whoami'])_.terminal-profile]:hidden"
       data-view={view}
-      aria-label="Interactive profile terminal"
+      aria-label={t.terminal}
     >
       <div className="flex items-center justify-between gap-4 border-b border-[#3d4a42] bg-[#232d28] px-5 py-3 text-xs text-[#b1beb6] max-sm:gap-2 max-sm:px-4 max-sm:py-[0.8rem] max-sm:text-[0.65rem]">
         <div className="flex gap-[0.45rem] max-sm:hidden" aria-hidden="true">
@@ -118,7 +120,7 @@ export default function AboutTerminal({
       </div>
       <nav
         className="flex flex-wrap gap-[0.4rem] border-b border-[#3d4a42] px-8 pb-4 max-sm:px-4"
-        aria-label="Profile sections"
+        aria-label={t.sections}
       >
         {views.map((item) => (
           <button
@@ -127,7 +129,7 @@ export default function AboutTerminal({
             aria-pressed={view === item}
             className="min-h-10 cursor-pointer rounded-[5px] border border-[#485a4e] px-[0.8rem] py-[0.4rem] text-xs text-[#c2d0c7] hover:bg-[#29382e] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#c0df99] aria-pressed:border-[#f3d56b] aria-pressed:bg-[#f3d56b] aria-pressed:text-[#18201d] motion-safe:transition-colors"
           >
-            {item}
+            {t[item]}
           </button>
         ))}
       </nav>
@@ -137,7 +139,7 @@ export default function AboutTerminal({
         </div>
         {children}
         <div className="terminal-section" hidden={view !== 'connect'}>
-          <h2>Connect</h2>
+          <h2>{t.contact}</h2>
           {contactLinks}
         </div>
       </div>
@@ -156,7 +158,7 @@ export default function AboutTerminal({
         >
           <label htmlFor="profile-command" className="text-[1.15rem] text-[#c0df99]">
             <span aria-hidden="true">❯</span>
-            <span className="sr-only">Profile command</span>
+            <span className="sr-only">{t.command}</span>
           </label>
           <div className="group relative min-w-0 flex-1 font-mono text-base leading-normal font-normal tracking-normal">
             <input
@@ -164,7 +166,7 @@ export default function AboutTerminal({
               className="w-full min-w-0 rounded-[3px] border-0 bg-transparent px-1 py-[0.65rem] text-base leading-normal font-normal tracking-normal text-[#e6eee8] caret-[#c0df99] placeholder:text-[#a3b3a8] placeholder:opacity-100 focus:shadow-none focus:ring-0 focus-visible:outline-none max-sm:placeholder:text-xs"
               id="profile-command"
               value={command}
-              placeholder="Type a command"
+              placeholder={t.placeholder}
               aria-describedby="command-hints"
               autoComplete="off"
               autoCapitalize="none"
@@ -211,7 +213,7 @@ export default function AboutTerminal({
           </div>
           <button
             type="submit"
-            aria-label="Run command"
+            aria-label={t.run}
             className="flex min-h-11 w-11 cursor-pointer items-center justify-center self-stretch rounded-r-[5px] text-[#c0df99] hover:bg-[#354b39] focus-visible:bg-[#354b39] focus-visible:outline-none"
           >
             <CornerDownLeft size={16} aria-hidden="true" />
@@ -221,7 +223,7 @@ export default function AboutTerminal({
           className="mt-2 flex flex-wrap items-center gap-x-[0.6rem] gap-y-[0.3rem] text-xs text-[#b1beb6]"
           id="command-hints"
         >
-          <span>{suggestion ? 'Tab to complete' : 'Commands'}</span>
+          <span>{suggestion ? t.complete : t.commands}</span>
           {matches.map((item) => (
             <button
               type="button"
@@ -235,7 +237,7 @@ export default function AboutTerminal({
               {item}
             </button>
           ))}
-          {!matches.length && <span>No matching command.</span>}
+          {!matches.length && <span>{t.none}</span>}
         </div>
       </div>
     </section>

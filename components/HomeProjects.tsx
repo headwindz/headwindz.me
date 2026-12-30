@@ -1,15 +1,19 @@
+'use client'
+import { useLocale, useMessages } from './LocaleProvider'
 import { ArrowUpRight } from 'lucide-react'
-import projects from '@/data/projectsData'
+import { projectsFor } from '@/data/projectsData'
 import Image from './Image'
 import Link from './Link'
 
 export default function HomeProjects() {
+  const projects = projectsFor(useLocale())
+  const t = useMessages()
   return (
     <>
       <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4">
-        <h2 className="!mb-0">Projects</h2>
+        <h2 className="!mb-0">{t.nav.projects}</h2>
         <Link href="/projects" className="inline-flex min-h-11 items-center gap-1.5 text-sm">
-          All projects <ArrowUpRight size={16} aria-hidden="true" />
+          {t.projects.all} <ArrowUpRight size={16} aria-hidden="true" />
         </Link>
       </div>
       <ul className="!list-none divide-y divide-[#3d4a42] border-y border-[#3d4a42] !pl-0">

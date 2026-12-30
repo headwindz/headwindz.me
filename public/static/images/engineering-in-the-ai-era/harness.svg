@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="460" viewBox="0 0 560 460">
+<defs><marker id="tip" orient="auto" markerWidth="7" markerHeight="7" refX="5" refY="3"><path d="M1 1L5 3 1 5" fill="none" stroke="#43566e" stroke-linecap="round"/></marker></defs>
+<style>text{font: 22px "Chalkboard SE","Comic Sans MS",sans-serif;fill:#18314d;text-anchor:middle}path,rect{stroke-linejoin:round;stroke-linecap:round}</style>
+<rect x="12" y="12" width="536" height="90" rx="22" stroke="#64748b" stroke-dasharray="7 7" stroke-width="2" fill="none"/>
+<g transform="translate(26 29)"><path d="M14 1 Q121 -1 228 1 Q243 0 243 14 L242 43 Q243 56 228 55 L14 56 Q0 56 1 41 L0 13 Q1 0 14 1Z" fill="#2563ad" fill-opacity=".07" stroke="#2563ad" stroke-width="2.4"/><text x="121.5" y="36">Docs + decisions</text></g>
+<g transform="translate(291 29)"><path d="M14 1 Q121 -1 228 1 Q243 0 243 14 L242 43 Q243 56 228 55 L14 56 Q0 56 1 41 L0 13 Q1 0 14 1Z" fill="#7747ab" fill-opacity=".07" stroke="#7747ab" stroke-width="2.4"/><text x="121.5" y="36">Tools + skills</text></g>
+<path d="M147 86V118H224V139" fill="none" stroke="#43566e" stroke-width="2.5" marker-end="url(#tip)"/>
+<path d="M412 86V118H336V139" fill="none" stroke="#43566e" stroke-width="2.5" marker-end="url(#tip)"/>
+<g transform="translate(125 143)"><path d="M14 1 Q155 -1 295 1 Q310 0 310 14 L309 43 Q310 56 295 55 L14 56 Q0 56 1 41 L0 13 Q1 0 14 1Z" fill="#7747ab" fill-opacity=".07" stroke="#7747ab" stroke-width="2.4"/><text x="155.0" y="36">Coding agent</text></g>
+<path d="M280 201v41" fill="none" stroke="#43566e" stroke-width="2.5" marker-end="url(#tip)"/>
+<g transform="translate(125 246)"><path d="M14 1 Q155 -1 295 1 Q310 0 310 14 L309 43 Q310 56 295 55 L14 56 Q0 56 1 41 L0 13 Q1 0 14 1Z" fill="#2563ad" fill-opacity=".07" stroke="#2563ad" stroke-width="2.4"/><text x="155.0" y="36">Patch + tests</text></g>
+<path d="M280 304v41" fill="none" stroke="#43566e" stroke-width="2.5" marker-end="url(#tip)"/>
+<g transform="translate(125 349)"><path d="M14 1 Q155 -1 295 1 Q310 0 310 14 L309 43 Q310 56 295 55 L14 56 Q0 56 1 41 L0 13 Q1 0 14 1Z" fill="#147355" fill-opacity=".07" stroke="#147355" stroke-width="2.4"/><text x="155.0" y="36">CI + human review</text></g>
+<path d="M436 378H504V171H440" fill="none" stroke="#43566e" stroke-width="2.5" marker-end="url(#tip)"/>
+<path d="M124 378H53V88" fill="none" stroke="#43566e" stroke-width="2.5" marker-end="url(#tip)"/>
+<text transform="translate(486 276) rotate(-90)">Revise</text><text transform="translate(83 228) rotate(-90)">Record the lesson</text><text x="280" y="441">Keep regression tests in CI</text></svg>

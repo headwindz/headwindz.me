@@ -1,0 +1,425 @@
+---
+title: '构建企业级设计系统：从设计模式到前端架构'
+summary: '如何跨产品团队构建和维护企业级设计系统，涵盖共享模式、组件 API、设计令牌、主题、文档与升级。'
+---
+
+假设有三个产品团队都需要一个日期选择器，并都从同一个库开始。几个月后，其中一个添加了日期范围，另一个修复了键盘导航问题，而第三个则复制了该组件以更改其样式。现在进行一次升级意味着需要检查三种实现并保留每个团队的改动。
+
+设计系统让团队共享组件及其背后的决策：它的行为如何、何处可变、以及由谁维护。Figma 库和 npm 包将这些决策带入设计和代码中。该系统只有在团队能够扩展它并将其更新作为产品变化的一部分采纳时才保持有用。
+
+对于前端团队而言，这意味着选择包边界、组件 API、令牌和主题流水线，以及一种交付升级的方式。本文通过来自 [Arco Design](https://arco.design/)（字节跳动开源设计系统）的示例探讨这些选择。
+
+# 为什么要共享设计系统？
+
+构建相似界面的团队会重复进行设计审查、交互测试和品牌决策，同时也重复代码工作。共享的系统让他们能够重用这些工作并将改进跨产品传递。
+
+## 节省重建熟悉交互的时间
+
+新的报告工作流需要关于过滤器、权限和空结果的决策。复用日期选择器和对话框可以让团队有更多时间用于这些决策。即使实验被放弃，团队也少花了时间重建熟悉的控件。
+
+## 使常见行为可靠
+
+共享的对话框可以保持键盘焦点在模态框内，关闭时返回触发器焦点，并一致地响应键盘取消操作。经过测试的主题为色彩对比提供了团队的共同起点。当应用程序采用修复时，其团队不再需要独立诊断和修补相同的问题。
+
+标准化也有成本。适用于设置页面的组件 API 可能在密集的交易界面中显得笨拙。系统需要文档化的扩展组件方式，这样专用布局就不需要维护独立的实现。
+
+## 就名称和默认值达成一致
+
+当名称在设计文件和代码中具有相同的含义时，设计移交会变得更容易。Figma 属性 `size="large"` 可以映射到 `<Button size="large">`；`color.fill.secondary` 可以映射到 `--color-fill-secondary`。该映射需要文档化并维护。
+
+共享的交互规则也有助于用户在不同产品间切换。被迫重新学习日期格式或键盘快捷键可能比看到略微不同的蓝色色调更具破坏性。在尝试让每个屏幕看起来完全一致之前，先决定哪些行为应保持一致。
+
+## 推出共享变更
+
+一个带版本控制的令牌包能让团队通过依赖项升级分发品牌刷新或暗色模式更新。即使组件 API 保持不变，应用程序仍需采用并检查发布：字体或间距的变化仍可能破坏布局。
+
+版本控制、视觉检查和明确的支持窗口应从一开始就纳入计划。
+
+---
+
+# 系统应包含什么？
+
+从团队反复需要达成共识的片段开始。令牌和组件获得最多的关注，但文档和工具决定了这些片段是否保持有用。
+
+## 设计令牌
+
+令牌为设计值赋予跨工具、跨平台通用的名称。组件可以直接引用「主操作背景」这样的语义角色，无需反复写入 `#165DFF`。
+
+一旦系统需要多个主题，三个层次是有益的。每个层次回答不同的问题：
+
+| 层   | 问题                 | 示例                        |
+| :--- | :------------------- | :-------------------------- |
+| 全局 | 有哪些可用的值？     | `color.blue.600`            |
+| 语义 | 这个值用于什么？     | `color.action.background`   |
+| 组件 | 该组件在哪里使用它？ | `button.primary.background` |
+
+组件令牌可以引用语义令牌，后者又引用调色板值。更改语义映射可以让主题重用相同的组件样式。下面的令牌管道和主题示例展示了这些引用如何到达 CSS。
+
+## UI 组件
+
+组件 API 应使其行为可预测：哪些 prop 控制状态，如何提供标签，以及错误如何出现。记录如何在不过度依赖可能随版本变化的内部标记的情况下自定义其外观。
+
+每个组件背后的工作差异很大。`Badge` 主要需要样式和内容规则。`Select` 需要键盘处理、焦点管理和选择状态。`Table` 添加排序、过滤、选择和有时虚拟化：仅渲染可见区域附近的行。这些差异影响每个组件需要多少测试和持续维护。
+
+## 图标和资产
+
+共享的图标集为产品提供搜索、下载、警告和成功等熟悉的符号。就定下每个图标的含义，以便团队不使用相同的符号表示不相关的操作。
+
+一致的绘制区域和笔画重量也有助于图标舒适地置于文本和控制旁边。从 SVG 源生成框架组件，以便团队可以重用它们。例如，Arco 通过 `@arco-design/web-react/icon` 暴露 React 图标，避免了分散在应用程序中的复制 SVG 标记。
+
+当图标应跟随周围的文本或状态颜色时，在 SVG 填充和笔画中使用 `currentColor`。它随后可以继承其按钮的颜色：
+
+```tsx
+<Button icon={<IconSearch />}>Search</Button>
+```
+
+这里的 `IconSearch` 来自 Arco 的图标包。
+
+文档图标的含义、标签以及外观。仅包含图标的操作需要可访问的名称；文本标签旁边的装饰性图标不应被第二次朗读。颜色可以强化状态，但标签或可识别的符号也应传达其含义。
+
+## 跨越组件的模式
+
+表单可以使用正确的输入控件，但仍可能处理错误不佳。错误恢复模式描述了页面如何保留已输入的数值、将每个错误与其字段关联，并在提交失败后移动焦点。它捕获了单个输入无法为整个表单做出的决策。
+
+可搜索的表格需要同样程度的共识。当过滤器改变时，页面必须决定是重置分页、清除选中的行还是禁用批量操作。在团队可以适应的示例中记录这些转换；截图展示了布局但留出了未指定的行为。
+
+## 文档
+
+API 参考告诉开发者哪些 prop 存在。文档还应解释何时使用对话框而非抽屉，如何标记破坏性操作，以及如何从错误中恢复。包含布局示例、键盘预期和团队可复用的文案。
+
+也要记录 awkward 组合。模态框内的下拉菜单需要关于其弹出窗口渲染位置、它如何堆叠在模态框之上以及焦点如何在两者之间移动的规则。仅增加 `z-index` 无法解决所有这三个问题。
+
+## 工具链
+
+在消除重复性手动工作时添加工具：
+
+- **设计工具链**：使用 Figma 库和插件在设计与文件及 Git 之间同步 token。
+- **交互式文档**：让开发者尝试 prop、检查示例代码并测试交互和可访问性。
+- **Lint 规则**：标记硬编码的颜色和弃用的 prop，并提供已记录的例外情况。
+- **迁移脚本**：使用 codemods（例如由 `jscodeshift` 构建的），以自动化支持的 API 更改。
+
+---
+
+# 将行为与外观分离
+
+控件的行为和外观因不同原因而改变。键盘导航可能需要跨所有产品修复 bug，而新品牌可能只需要在一个产品中不同的颜色。保持这些职责的分离让团队可以做出任一更改而无需复制整个组件。
+
+标签页说明了这种区别。其功能模式定义了选择、键盘导航、焦点移动以及每个标签与其面板之间的关系，包括辅助技术暴露的内容。其感知模式定义了排版、间距、颜色和激活指示器。品牌刷新可以用填充背景替换下划线，同时保留交互。
+
+在代码中，行为与外观在样式组件中交汇，产品将这些组合成屏幕：
+
+<SketchDiagram
+  src="/static/images/building-enterprise-design-systems/component-layers.svg"
+  alt="Behavior and appearance combine in a styled component. Product content and business rules combine with that component to form the screen."
+  width={760}
+  height={660}
+/>
+
+行为和外观在共享组件中交汇；特定于任务的内容和业务规则保留在产品中。
+
+组件的 API 连接这些层级；一个样式化的标签组件复用不同的令牌（tokens）来重用行为，而产品提供标签和面板内容。产品特定的权限检查保留在应用程序或领域组件中。
+
+这种分离有助于审查者选择相关的检查项。需要新品牌颜色时，需要进行主题和视觉检查，包括对比度检查。键盘变化需要在样式化的变体中进行交互和可访问性检查。文档应明确哪些部分产品可以自定义，哪些行为由共享组件拥有。
+
+层级之间仍然相互影响。紧凑的选择框可能重用相同的选中行为，但减少间距会改变用户可以点击或触摸的区域、文本的截断方式以及可见选项的数量。测试最终组合及其单独的部分。
+
+---
+
+# 选择包边界
+
+对于新系统，我会从令牌（tokens）、样式组件、文档和一个消费应用程序开始。该应用程序在团队添加更多包之前，对架构进行真实工作流的测试。
+
+单仓库（monorepo）将相关包保留在一个仓库中；pnpm workspaces 管理它们的依赖项。下面的结构展示了随着系统增长，图标、基础组件和迁移工具可以存放在哪里。当构建缓存和任务调度能节省足够的工作量以证明其价值时，再添加 Turborepo：
+
+```
+design-system/
+├── packages/
+│   ├── tokens/            # Raw JSON tokens + Style Dictionary transforms
+│   ├── icons/             # Raw SVG assets + icon generation build pipeline
+│   ├── primitives/        # Headless, unstyled accessible UI components
+│   ├── react/             # Styled React components (@my-ds/react)
+│   ├── eslint-plugin/     # Linter rules to enforce system adoption
+│   └── codemods/          # Automated AST upgrade scripts
+├── apps/
+│   ├── docs/              # Next.js / Contentlayer documentation website
+│   └── storybook/         # Component isolation & visual regression sandbox
+├── package.json
+├── pnpm-workspace.yaml
+└── turbo.json
+```
+
+## 保持框架依赖项显式
+
+一个单独的 `tokens` 包可以为 iOS、Android、电子邮件模板和 Web 应用程序服务，而无需引入 React。
+
+一个 `primitives` 包有不同的边界。它将行为与样式分离，但无头（headless）React 组件仍然依赖于 React。令牌数据和状态转换逻辑可以在不同框架间共享；渲染、事件、引用（refs）和生命周期集成仍需要特定于框架的实现。
+
+## 选择基础组件
+
+无头基础组件提供交互行为，而将视觉样式留给消费应用程序。在构建控件之前，检查现有基础组件可以覆盖多少行为。为下拉框进行样式化通常比实现其键盘和焦点行为的工作量更少。
+
+- **覆盖层和复杂控件**：当其行为符合您的要求时，优先使用已建立的基础组件。[Radix Primitives](https://www.radix-ui.com/primitives/docs/overview/introduction) 提供具有交互行为的 React 组件；[Floating UI](https://floating-ui.com/docs/getting-started) 提供定位工具，在其 React 包中提供交互钩子。仅定位并不能实现可访问的对话框或组合框。
+- **简单的控件与布局**：优先使用原生元素构建按钮和输入框，添加设计令牌并配套聚焦 API。仅在原生控件无法满足需求时，才构建自定义行为。
+
+### 决定哪些需要自研
+
+| 方法                 | 良好契合度                       | 持续责任                                     |
+| :------------------- | :------------------------------- | :------------------------------------------- |
+| 现有样式库加上品牌层 | 大多数工作流适合成熟的现有库     | 主题集成、升级以及产品级无障碍支持           |
+| 无头库加自定义样式   | 品牌与组合需要更高的灵活性       | 样式适配、API 适配器及集成测试               |
+| 自定义基础组件       | 无法通过组合满足文档中规定的要求 | 行为验证、辅助技术测试、浏览器支持及维护工作 |
+
+针对真实产品工作流测试这些选项，并记录其不足之处。在构建自定义基础组件之前，先明确其必须满足的需求、所有者及维护预算。
+
+---
+
+# 设计组件 API
+
+组件 API 定义了谁拥有状态、消费者可以排列哪些部分，以及组件如何变化。确保所有控件中的这些选择保持一致，使团队能够预测行为，而无需为每个组件学习新的契约。
+
+## 受控与非受控状态
+
+在受控模式下，表单控件读取父组件的 `value` 属性，并通过 `onChange` 报告用户变更。在非受控模式下，它内部存储值，初始值来自 `defaultValue`：
+
+<SketchDiagram
+  src="/static/images/building-enterprise-design-systems/state-ownership.svg"
+  alt="A user change calls onChange in controlled mode; the parent decides whether to provide a new value. In uncontrolled mode the component updates internal state, initialized from defaultValue. Both can report changes."
+  width={760}
+  height={740}
+/>
+
+在受控模式下，父组件决定是否更新值；在非受控模式下，组件自身存储新值。
+
+两种模式都可以通过 `onChange` 报告变化，但只有受控模式要求父组件在可见选择改变前提供新的 `value`。初始化后更新 `defaultValue` 不会重置非受控控件。
+
+```tsx
+<Select value={department} onChange={setDepartment} />
+<Select defaultValue="infra" />
+```
+
+这些是替代用法。保持所选模式在整个组件生命周期内稳定，并将重置行为单独定义。一个共享钩子可强制实施该契约；Arco 的 [`useMergeValue`](https://github.com/arco-design/arco-design/blob/main/components/_util/hooks/useMergeValue.ts) 是一个值得研究的实现方案。
+
+## 组合表单字段
+
+组合意味着从消费者可以排列的部分构建更大的组件。例如，Arco 的 `Form.Item` 在输入框旁保留字段的标签和配置，而无需要求表单接受每个可能布局的字段对应的属性：
+
+```tsx
+<Form form={form}>
+  <Form.Item field="username" label="Username">
+    <Input />
+  </Form.Item>
+</Form>
+```
+
+## 何时添加属性或功能
+
+对新属性的请求往往始于单个屏幕。决定这是否代表可复用的能力，还是产品特定的布局。每个属性都会增加组合数量，从而在升级期间增加文档、测试和支持的工作量。
+
+利用变更类型来选择扩展点：
+
+- 如紧凑密度等视觉选择应归属于命名变体或设计令牌，前提是其在不同产品中含义一致。
+- 一种可复用的行为，例如可清除的选择状态，可能足以证明一个具有明确状态和事件契约的 prop 的必要性。
+- 自定义头部、底部或操作区域通常比重新排列内部结构的多个布尔值更契合 slot（即用户提供的内容占位符）或子组件。
+- 业务规则，例如谁可以批准发票，应属于由共享控件组成的产品组件。
+
+例如，`showExportButton`、`showOwnerFilter` 和 `showApprovalAction` 会将通用的 `Table` 转换为特定产品的工具栏。保持表格专注于数据展示与选择，并在其旁组合工具栏。当需要访问表格的行状态时，选择功能应属于表格 API。
+
+请求具体的使用示例，并尝试用现有的组件来表达它们。独立的请求加强了共享功能的必要性；可访问性修复不应需要等待第二次请求。在接受新功能之前，识别其所有者、有效组合和失败状态。如果这些组合难以解释，考虑创建一个单独的组件或更小的可组合部分。
+
+---
+
+# 设计令牌的构建与主题配置
+
+选择一个权威性的令牌来源并生成下游格式。一个小型仅面向 Web 的系统可以从 CSS 变量开始。当多个工具或平台需要相同的值时，令牌构建使转换变得明确：
+
+<SketchDiagram
+  src="/static/images/building-enterprise-design-systems/token-build.svg"
+  alt="Versioned tokens are validated and aliases resolved before Style Dictionary transforms generate CSS variables, JavaScript values and TypeScript declarations, and platform-specific outputs when needed."
+  width={760}
+  height={760}
+/>
+
+相同的令牌来源可以产生多种输出；每个平台接收其所需的格式。
+
+## 生成平台输出
+
+为了跨工具交换，[DTCG 2025.10 格式](https://www.designtokens.org/tr/2025.10/format/) 定义了令牌类型和值。它是一个社区组规范，而非 W3C 标准。一个维度令牌足以说明其形状：
+
+```json
+{
+  "space": {
+    "$type": "dimension",
+    "$value": { "value": 16, "unit": "px" }
+  }
+}
+```
+
+CSS 转换可以将此令牌转换为 `--space: 16px`。别名是对另一个令牌的引用，因此解析别名需要完整的令牌集。构建过程在配置为如此时可能会保留这些链接作为 CSS 变量引用。
+
+使用 Style Dictionary v5，实例化 `new StyleDictionary(config)` 并等待 `buildAllPlatforms()`，正如 [API 参考](https://styledictionary.com/reference/api/) 中所述。仅配置消费者所需的输出：用于 Web 样式的 `css/variables`，以及当代码需要这些值时的 JavaScript 及伴随声明格式。在升级现有管道时，查看 [格式参考](https://styledictionary.com/reference/hooks/formats/predefined/) 和 [v5 迁移指南](https://styledictionary.com/versions/v5/migration/)。
+
+## 决定主题如何应用
+
+主题将品牌、颜色模式或密度设置的值进行分组。决定哪些选择在应用程序构建中是固定的，哪些用户在页面打开期间可以更改。编译后的样式适用于固定值；CSS 自定义属性允许组件通过正常的 CSS 继承获取运行时更改。
+
+Arco 展示了这种组合：Less 生成样式表，而组件也引用变量（如 `--color-primary-6`）。其暗色模式选择器可通过 `document.body.setAttribute('arco-theme', 'dark')` 激活。DesignLab 增加了分发工作流：在编辑器中配置主题值，发布版本化的主题包，并在消费应用中导入它。这让团队拥有一个可采纳和检查的版本化工件，就像对待组件发布一样。
+
+记录支持的组合，例如品牌在亮色和暗色模式下的表现。定义当主题重叠时哪些值具有优先级，以便产品团队在采纳前能告知更新将带来什么变化。
+
+## 追踪一个限定主题内的令牌
+
+调色板提供原始值，语义层为每个主题选择值，而组件消耗该角色。以下是主按钮的路径：
+
+<SketchDiagram
+  src="/static/images/building-enterprise-design-systems/theme-alias.svg"
+  alt="The palette offers blue 600 and blue 300. Light and dark themes map action background to different palette values. The button background aliases action background, so the button CSS rule stays the same."
+  width={760}
+  height={665}
+/>
+
+亮色和暗色主题改变语义映射，而按钮保持相同的 CSS 规则。
+
+对应的 CSS 可以保持很小。此处省略调色板定义以便显示主题边界：
+
+```css
+[data-theme='light'] {
+  --action-bg: var(--blue-600);
+}
+[data-theme='dark'] {
+  --action-bg: var(--blue-300);
+}
+[data-theme] {
+  --button-bg: var(--action-bg);
+}
+.button-primary {
+  background: var(--button-bg);
+}
+```
+
+在每个主题边界声明组件别名。如果 `--button-bg` 仅在祖先中声明，它将在那里解析 `--action-bg`。在嵌套主题中更改 `--action-bg` 不会更新该继承的别名。
+
+## 将覆盖层保持在预期的主题内
+
+React portal 在文档元素树或 DOM 的不同位置渲染内容。CSS 继承遵循该树，而非 React 组件层次结构。因此，从暗色面板打开的对话框如果在其 portal 渲染于亮色页面主体之下，可能会继承亮色颜色：
+
+<SketchDiagram
+  src="/static/images/building-enterprise-design-systems/portal-inheritance.svg"
+  alt="A light page contains a dark panel. A dialog portal hosted inside that panel inherits dark tokens. The same dialog hosted directly under the page body inherits light tokens instead."
+  width={760}
+  height={790}
+/>
+
+这两个分支显示了同一对话框的替代 DOM 位置。其渲染位置决定了它继承哪个主题。
+
+在限定区域内选择主机，或将相同的主题选择器和令牌覆盖应用于 `document.body` 下的主机。[Radix Dialog 的 portal container](https://www.radix-ui.com/primitives/docs/components/dialog) 是选择该 DOM 位置的一种 API。
+
+位于面板内的主机继承其主题，但祖先的裁剪或 CSS 变换可能会限制覆盖层。位于主体下的限定主题主机可避免这些祖先。在选择主机时，同时检查覆盖层位置和主题继承。
+
+检查主题提供者实际改变了什么。Arco 的 React [`ConfigProvider` 主题实现](https://github.com/arco-design/arco-design/blob/main/components/ConfigProvider/index.tsx) 将颜色写入 `document.body`，因此嵌套这些提供者并不能隔离它们的 CSS 主题。
+
+---
+
+# 发布并测试包
+
+从导入该包的测试应用程序中测试已发布的包。检查导入一个组件是否会拉入所有样式表，React 是否已被打包进库，以及构建是否保留客户端指令（如 `'use client'`）。
+
+## 定义公开入口点
+
+现代应用应优先使用 ECMAScript 模块（ESM）。当受支持的消费者需要它时，添加 CommonJS（较旧的 Node.js 模块格式），并为每种格式提供匹配的 TypeScript 声明。定义包的入口点和依赖期望：
+
+| 包设置             | 目的                                          |
+| :----------------- | :-------------------------------------------- |
+| `exports`          | 暴露 JavaScript 入口、其声明以及公共 CSS 入口 |
+| `peerDependencies` | 声明消费者必须提供的 React 版本               |
+| `sideEffects`      | 保留样式导入和任何具有初始化效果的 JavaScript |
+| 构建外部引用       | 保持 React 及其子路径导入不在库的打包中       |
+
+例如，消费者应能通过稳定的公开路径导入组件及其样式表：
+
+```tsx
+import { Button } from '@my-ds/react'
+import '@my-ds/react/css'
+```
+
+## 检查构建输出
+
+- 在 `sideEffects` 中保留 CSS 和 Less 导入。在声明模块无副作用之前进行审计；注册代码需要显式处理。
+- 将 React 声明为对等依赖，并配置构建工具将 `react`、`react-dom` 及其子路径导入外部化。仅凭对等声明无法阻止打包。
+- 检查小型消费者构建：命名的 ESM 导入并不能保证 CSS 按组件拆分。
+
+## 服务端渲染和主题初始化
+
+将服务端渲染视为消费者需求。[Radix 支持服务端渲染](https://www.radix-ui.com/primitives/docs/guides/server-side-rendering)，但交互式组件仍需要客户端事件处理。在 [Next.js App Router](https://nextjs.org/docs/app/getting-started/server-and-client-components) 中，将客户端边界保留在交互式入口点周围，而不是将整个库作为客户端模块。确保构建保留这些指令。
+
+避免在服务端渲染期间读取 `window`、`document` 或 `localStorage`。当服务器可以访问偏好时，从 Cookie 派生显式主题；否则，在使用绘制之前使用框架支持的主题初始化策略。对于系统偏好，CSS `prefers-color-scheme` 可提供初始外观。保持初始客户端渲染与服务器标记一致，并测试硬刷新以发现主题闪烁和 hydration 错误。
+
+在 Storybook 旁边发布一个服务端渲染的消费者示例。包括交互式控件、主题化门户和持久化的主题偏好，以便在发布前暴露包和 hydration 回归问题。
+
+## 测试共享行为
+
+在隔离环境和消费应用中测试该包。组件测试可捕获状态和交互错误；消费者测试可暴露打包、主题继承和 hydration 问题，这些可能被孤立的 story 遗漏。
+
+使用 Vitest 配合 React Testing Library 进行单元测试和交互测试，涵盖用户事件、受控与不受控状态以及键盘行为。对于带标签的 select 元素，聚焦触发器并按下 Enter 键，检查列表框是否打开；将选择操作与焦点恢复分别测试，以便失败点能明确指向导致问题的具体行为。
+
+在组件测试和真实浏览器中使用 axe 运行自动化无障碍检查。[axe-core 文档](https://github.com/dequelabs/axe-core) 指出，颜色对比度检查在 JSDOM（常用于单元测试的模拟 DOM）下无法工作。应包含完整的流程进行手动键盘操作和屏幕阅读器检查；自动化扫描本身无法确立合规性。
+
+视觉回归测试通过比较截图来检测非预期的变化。Playwright 和 Storybook 可以在每个拉取请求中覆盖悬停、聚焦、禁用和深色模式状态。审查差异：截图比较能检测到变化的像素，但无法判断该变化是否适当。
+
+---
+
+# 保持系统的可用性
+
+包的设计可以非常优秀，但仍可能失去采用率。缺失的变体、未回答的问题或昂贵的升级都会给产品团队一个理由在本地复制组件。一旦开始修改该副本，下一个系统修复将不再适用于它。
+
+## 所有权与采用
+
+为每个稳定的组件指定一名工程所有者和一名设计所有者。发布其成熟度、支持环境、无障碍期望和支持窗口。产品团队需要具有审查截止日期的贡献路径；否则，本地分叉将成为最快的发布方式。
+
+跟踪哪些应用程序使用受支持的版本以及升级所需的时间。本地覆盖和反复出现的无障碍缺陷揭示了共享系统尚未解决的问题。对常见任务进行可用性测试提供了另一种视角：一个广泛采用的组件仍然可能难以使用。
+
+利用这些证据来优先修复问题。在决定是维护、替换还是废弃某个组件之前，审查那些没有明确所有者或活跃用例的组件。
+
+## 防止组件分化
+
+在制定限制各团队自行实现的规则之前，先让他们能方便地提出修改需求：
+
+- **静态检查**：编写自定义 ESLint 规则，在开发者直接写颜色值（`color: '#165DFF'`）而没有使用设计令牌时发出警告。图表、第三方集成和系统内部实现可以例外。共享组件不适用时，仍然允许使用原生 HTML。
+- **贡献提案**：在文档中写明产品团队如何申请新组件或变体。如果几个产品都需要时间线，核心团队就可以比较各方需求，决定哪些行为值得共享。
+
+## 破坏性变更与自动化迁移
+
+一次升级要改几十个文件，就会挤占产品开发的时间。移除 API 之前，先给团队一条明确的迁移路径：
+
+1. 在 TypeScript 文档注释中用 `@deprecated` 标记旧 API，并公布支持期限。
+2. 写清楚替代方案，可行时提供兼容层。
+3. 使用 `jscodeshift` 等工具编写自动迁移脚本（codemod），自动完成能安全处理的改动，并记录哪些情况需要人工审查。
+
+例如，假设一个组件库把按钮的危险样式从 `type` 属性移到了 `status` 属性：
+
+```tsx
+// Before
+<Button type="danger">Delete</Button>
+// After
+<Button status="danger">Delete</Button>
+```
+
+codemod 可以自动改写源代码。为了安全地完成这次修改，脚本必须检查 `Button` 从哪里导入，以及当前作用域是否有同名局部变量遮蔽了这个导入。只匹配 JSX 名称，可能会改到无关组件：
+
+<SketchDiagram
+  src="/static/images/building-enterprise-design-systems/safe-codemod.svg"
+  alt='Resolve the Button import binding, including aliases and local shadowing. Leave unrelated components unchanged. Rename a literal type="danger" only when no spreads or conflicting props exist; report other cases for manual review. Review the diff and run consumer checks.'
+  width={760}
+  height={940}
+/>
+
+导入时使用别名也应该匹配，同名局部变量则应跳过。除非转换逻辑明确支持，否则应跳过布尔属性、表达式值、不支持的命名空间导入、展开属性和已有的 `status` 属性。为每种情况准备测试样例，并验证连续运行两次迁移脚本时，第二次不会再产生改动。
+
+先在一个应用里试迁移，审查代码差异，对比受影响的页面，再推广给更多团队。
+
+---
+
+# 我会从哪里开始
+
+选一套两个产品团队已经在用的流程，比如带编辑表单的可搜索表格。用拟议的设计令牌和组件实现一遍，切换主题、检查键盘操作，再升级一次包版本。记下哪些地方需要团队自行覆盖，哪些地方需要更清楚的文档。
+
+根据这些困难决定下一步共享什么。每一层抽象都应该解决团队能说清楚的问题，也要有明确的负责人，在需求变化时及时响应。

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="594" viewBox="0 0 560 594">
+<defs><marker id="tip" orient="auto" markerWidth="7" markerHeight="7" refX="5" refY="3"><path d="M1 1L5 3 1 5" fill="none" stroke="#43566e" stroke-linecap="round"/></marker></defs>
+<style>text{font: 22px "Chalkboard SE","Comic Sans MS",sans-serif;fill:#18314d;text-anchor:middle}path,rect{stroke-linejoin:round;stroke-linecap:round}</style>
+<g transform="translate(24 16)"><path d="M14 1 Q110 -1 205 1 Q220 0 220 14 L219 43 Q220 56 205 55 L14 56 Q0 56 1 41 L0 13 Q1 0 14 1Z" fill="#2563ad" fill-opacity=".07" stroke="#2563ad" stroke-width="2.4"/><text x="110.0" y="36">Simple change</text></g>
+<g transform="translate(294 16)"><path d="M14 1 Q121 -1 227 1 Q242 0 242 14 L241 43 Q242 56 227 55 L14 56 Q0 56 1 41 L0 13 Q1 0 14 1Z" fill="#a64c10" fill-opacity=".07" stroke="#a64c10" stroke-width="2.4"/><text x="121.0" y="36">Complex change</text></g>
+<g transform="translate(294 106)"><path d="M14 1 Q121 -1 227 1 Q242 0 242 14 L241 43 Q242 56 227 55 L14 56 Q0 56 1 41 L0 13 Q1 0 14 1Z" fill="#a64c10" fill-opacity=".07" stroke="#a64c10" stroke-width="2.4"/><text x="121.0" y="36">Spec + plan</text></g>
+<path d="M415 74v28" fill="none" stroke="#43566e" stroke-width="2.5" marker-end="url(#tip)"/>
+<path d="M134 74V154Q134 175 154 175L212 175V198" fill="none" stroke="#43566e" stroke-width="2.5" marker-end="url(#tip)"/>
+<path d="M415 164Q415 178 390 178H350V198" fill="none" stroke="#43566e" stroke-width="2.5" marker-end="url(#tip)"/>
+<g transform="translate(149 202)"><path d="M14 1 Q131 -1 247 1 Q262 0 262 14 L261 43 Q262 56 247 55 L14 56 Q0 56 1 41 L0 13 Q1 0 14 1Z" fill="#7747ab" fill-opacity=".07" stroke="#7747ab" stroke-width="2.4"/><text x="131.0" y="36">Implementation</text></g>
+<rect x="12" y="303" width="536" height="91" rx="22" stroke="#64748b" stroke-dasharray="7 7" stroke-width="2" fill="none"/>
+<g transform="translate(26 320)"><path d="M14 1 Q121 -1 228 1 Q243 0 243 14 L242 43 Q243 56 228 55 L14 56 Q0 56 1 41 L0 13 Q1 0 14 1Z" fill="#2563ad" fill-opacity=".07" stroke="#2563ad" stroke-width="2.4"/><text x="121.5" y="36">AI code review</text></g>
+<g transform="translate(291 320)"><path d="M14 1 Q121 -1 228 1 Q243 0 243 14 L242 43 Q243 56 228 55 L14 56 Q0 56 1 41 L0 13 Q1 0 14 1Z" fill="#147355" fill-opacity=".07" stroke="#147355" stroke-width="2.4"/><text x="121.5" y="36">E2E testing</text></g>
+<path d="M280 260V280H147V316" fill="none" stroke="#43566e" stroke-width="2.5" marker-end="url(#tip)"/>
+<path d="M147 378V411H215V432" fill="none" stroke="#43566e" stroke-width="2.5" marker-end="url(#tip)"/>
+<path d="M280 260V280H412V316" fill="none" stroke="#43566e" stroke-width="2.5" marker-end="url(#tip)"/>
+<path d="M412 378V411H345V432" fill="none" stroke="#43566e" stroke-width="2.5" marker-end="url(#tip)"/>
+<g transform="translate(149 436)"><path d="M14 1 Q131 -1 247 1 Q262 0 262 14 L261 43 Q262 56 247 55 L14 56 Q0 56 1 41 L0 13 Q1 0 14 1Z" fill="#a64c10" fill-opacity=".07" stroke="#a64c10" stroke-width="2.4"/><text x="131.0" y="36">My verification</text></g>
+<path d="M280 494v34" fill="none" stroke="#43566e" stroke-width="2.5" marker-end="url(#tip)"/>
+<g transform="translate(149 532)"><path d="M14 1 Q131 -1 247 1 Q262 0 262 14 L261 43 Q262 56 247 55 L14 56 Q0 56 1 41 L0 13 Q1 0 14 1Z" fill="#147355" fill-opacity=".07" stroke="#147355" stroke-width="2.4"/><text x="131.0" y="36">Pull request + CI</text></g>
+</svg>

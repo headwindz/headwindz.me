@@ -1,0 +1,197 @@
+---
+title: 'Nginx 缓冲区：修复 ERR_CONTENT_LENGTH_MISMATCH'
+summary: '排查 Nginx 的 proxy_temp 缓冲目录权限导致的 ERR_CONTENT_LENGTH_MISMATCH 错误，并比较多种修复方案。'
+---
+
+## 背景
+
+我一直使用 Nginx 作为 [反向代理](https://en.wikipedia.org/wiki/Reverse_proxy) 来处理日常开发工作。升级 Nginx 后，它无法正确提供大文件：由 webpack 构建的 `vendor.js` 文件未被正确提供。Chrome 控制台显示：
+
+```bash
+GET http://nginx.example.com/dist/js/vendor.js net::ERR_CONTENT_LENGTH_MISMATCH
+```
+
+### 初步观察
+
+- Chrome DevTools Network 标签页显示 `vendor.js` 请求的状态码为 200
+- 响应头看起来正确，但 Chrome DevTools 中没有内容预览
+- 响应 Content-Length 头与实际文件大小匹配（4.6MB）
+
+```bash
+# ls -l : get the size in bytes
+-rw-r--r--  1  michaelzheng  staff   4844863 Jul  2 17:00 vendor.js
+
+# ls -lh : get the size in human readable format
+-rw-r--r--  1  michaelzheng  staff   4.6M Jul  2 17:00 vendor.js
+```
+
+- 下一步诊断步骤是比较失败的代理 URL 与 Nginx 错误日志中显示的 upstream URL。记录每个浏览器或 `curl` 请求使用的路由。仅凭一次成功的请求并不能确定它是否绕过了 Nginx。
+
+## 理解 Nginx 代理缓冲机制
+
+在调试之前，重要的是了解 Nginx 代理缓冲如何工作：
+
+### 什么是代理缓冲？
+
+当 Nginx 充当反向代理时，它可以缓冲来自上游服务器的响应，然后再发送给客户端。这使得 Nginx 能够：
+
+1. **更快地释放上游连接** - 上游可以转向其他请求
+2. **处理慢速客户端** - Nginx 缓冲响应并按客户端的节奏发送
+3. **优化吞吐量** - 减少系统调用次数并提高整体性能
+
+### 何时使用缓冲
+
+使用 `proxy_buffering on`（默认）时，Nginx 将上游响应读入内存缓冲区，同时向客户端发送数据。如果无法在那些缓冲区内处理响应，它可以写入临时文件的一部分，受代理 temp-file 设置约束。缓冲和磁盘溢出是不同的阶段。
+
+参见 [Nginx 代理缓冲文档](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_buffering)。
+
+### 缓冲层级
+
+Nginx 使用两级缓冲系统：
+
+1. **内存缓冲区** - 由 `proxy_buffers` 控制（快速，容量有限）
+2. **磁盘缓冲区** - 由 `proxy_temp_path` 控制（较慢，容量更大）
+
+当内存缓冲区满时，Nginx 将溢出数据写入 `proxy_temp_path` 中的临时文件。
+
+## 调试步骤
+
+### 1. 定位 Nginx 配置
+
+```bash
+nginx -t
+# nginx: the configuration file /usr/local/etc/nginx/nginx.conf syntax is ok
+# nginx: configuration file /usr/local/etc/nginx/nginx.conf test is successful
+```
+
+此命令显示配置文件位置并验证语法。
+
+### 2. 查找错误日志位置
+
+在 `nginx.conf` 中检查 `error_log` 指令。例如：
+
+```nginx
+error_log /usr/local/var/log/nginx/error.log warn;
+```
+
+### 3. 检查错误日志
+
+```bash
+tail -f /usr/local/var/log/nginx/error.log
+```
+
+关键错误揭示如下：
+
+```bash
+2018/07/02 22:29:27 [crit] 14586#0: *3641 open() "/usr/local/var/run/nginx/proxy_temp/1/08/0000000081" failed
+(13: Permission denied) while reading upstream, client: 127.0.0.1, server: nginx.example.com,
+request: "GET /dist/js/vendor.js HTTP/1.1", upstream: "http://127.0.0.1:8080/dist/js/vendor.js",
+host: "nginx.example.com", referrer: "http://nginx.example.com/testabc"
+```
+
+**关键洞察**：文件太大无法放入内存缓冲区，因此 Nginx 尝试写入 `proxy_temp` 但缺乏权限。
+
+### 4. 验证 Nginx 进程所有者
+
+```bash
+ps -eo user,group,args | grep nginx
+# Inspect both USER and GROUP for the nginx worker process.
+# The master can run as root while workers use a different identity.
+```
+
+工作进程以 `nobody` 运行，需要 `proxy_temp` 的写访问权限。
+
+### 5. 检查目录权限
+
+```bash
+ls -la /usr/local/var/run/nginx/proxy_temp
+# drwx------  2 root  wheel  64 Jul  2 17:00 proxy_temp
+```
+
+该目录由 `root` 拥有，权限为 `700`，阻止 `nobody` 写入。
+
+## 解决方案
+
+### 方案 1：修复目录权限（推荐）
+
+使用您机器上观察到的 worker 用户和组。下面的原始所有权命令使用 `nobody:admin`。在安装前，先验证 worker 的实际用户和组，再进行调整。worker 需要 temp 目录的写入和遍历权限：仅将 root 拥有的目录改为 `755` 并不能授予非所有者的写入访问权：
+
+```bash
+# Change owner to nginx worker user
+sudo chown -R nobody:admin /usr/local/var/run/nginx/proxy_temp
+# Or set broader permissions (less secure)
+sudo chmod 755 /usr/local/var/run/nginx/proxy_temp
+```
+
+**优点：**
+
+- 启用缓冲时保持最佳性能
+- 允许 Nginx 高效处理大文件
+- 无需配置更改
+
+**缺点：**
+
+- Nginx 升级后可能被重置
+- 需要 root 权限
+
+### 解决方案 2：禁用代理缓冲
+
+添加到您的 `nginx.conf` 或服务器块中：
+
+```nginx
+location / {
+  proxy_pass http://upstream_server;
+  proxy_buffering off;
+}
+```
+
+**优点：**
+
+- 彻底消除权限问题
+- 配置更简单
+- 内存占用更低
+
+**缺点：**
+
+- 大响应性能较慢
+- 上游连接保持打开时间更长
+- 不建议在客户端缓慢的生产环境中使用
+
+### 解决方案 3：更改缓冲目录位置
+
+指定 Nginx 拥有权限的自定义路径：
+
+```nginx
+http {
+  proxy_temp_path /var/tmp/nginx/proxy_temp;
+}
+```
+
+创建并设置权限：
+
+```bash
+sudo mkdir -p /var/tmp/nginx/proxy_temp
+sudo chown -R nobody:admin /var/tmp/nginx/proxy_temp
+sudo chmod 755 /var/tmp/nginx/proxy_temp
+```
+
+**优点：**
+
+- 保持缓冲性能
+- 对缓冲位置有更多控制
+- 可指定更大的磁盘空间
+
+**缺点：**
+
+- 需要配置更改
+- 需确保目录在重启后持续存在
+
+## 结论
+
+在此次事件中，Nginx 错误日志识别出 temp-directory 权限失败。仅凭浏览器错误只能表明响应未匹配其声明的长度。其他原因需要不同的修复方案。理解 Nginx 的缓冲机制有助于您选择正确的解决方案：
+
+- **对于大多数情况**：修复权限（解决方案 1）
+- **对于流式/实时场景**：禁用缓冲（解决方案 2）
+- **对于复杂设置**：自定义 temp 路径（解决方案 3）
+
+更改所有权或配置后，验证配置，如需则重载 Nginx，并重复相同的代理请求。确认完整响应已到达且日志中不再出现权限错误。若仍不匹配，比较上游响应；然后在生产环境中切换缓冲行为前，先用慢速客户端测试。

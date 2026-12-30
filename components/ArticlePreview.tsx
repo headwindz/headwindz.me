@@ -1,3 +1,4 @@
+import WorkflowPreview from './demos/rethinking-software-engineering-in-the-ai-era/WorkflowPreview'
 import WorkspacePreview from './demos/all-about-my-development/WorkspacePreview'
 import DesignTokenPreview from './demos/building-enterprise-design-systems/DesignTokenPreview'
 import ConceptsPreview from './demos/essential-ai-agent-glossary/ConceptsPreview'
@@ -6,6 +7,7 @@ import Web3Overview from './demos/introduction-to-web3/Web3Overview'
 import AgentLoop from './demos/ai-agents-and-harnesses-from-tool-loops-to-reliable-systems/AgentLoop'
 
 const previews = {
+  'rethinking-software-engineering-in-the-ai-era': WorkflowPreview,
   'introduction-to-web3': Web3Overview,
   'all-about-my-development': WorkspacePreview,
   'building-enterprise-design-systems': DesignTokenPreview,

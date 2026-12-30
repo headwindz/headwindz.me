@@ -1,4 +1,6 @@
 'use client'
+import { useLocale } from '@/components/LocaleProvider'
+import { previewText } from '@/data/i18n/previews'
 
 import { useState } from 'react'
 
@@ -55,11 +57,12 @@ const concepts = [
 ] as const satisfies readonly [string, string, string, string, string][]
 
 export default function ConceptsPreview() {
+  const t = previewText(useLocale())
   const [active, setActive] = useState(3)
 
   return (
     <figure
-      aria-label="AI agent concepts"
+      aria-label={t('AI agent concepts')}
       className="post-cover col-start-1 mt-3 min-w-0 rounded-[9px] border border-[var(--journal-rule)] bg-[var(--journal-paper)] text-[var(--journal-ink)]"
     >
       <div className="relative mx-auto my-3 h-32 max-w-sm">
@@ -79,10 +82,10 @@ export default function ConceptsPreview() {
         </svg>
         {concepts.map(([term, definition, position, icon, color], index) => (
           <button
-            key={term}
+            key={t(term)}
             type="button"
             aria-pressed={active === index}
-            aria-label={`${term}. ${definition}`}
+            aria-label={`${t(term)}. ${t(definition)}`}
             onPointerEnter={(event) => {
               if (event.pointerType === 'mouse') setActive(index)
             }}
@@ -105,7 +108,7 @@ export default function ConceptsPreview() {
               >
                 <path d={icon} />
               </svg>
-              {term}
+              {t(term)}
             </span>
           </button>
         ))}
@@ -114,7 +117,7 @@ export default function ConceptsPreview() {
         aria-live="polite"
         className="grid min-h-12 place-items-center border-t border-dashed border-[var(--journal-rule)] px-3 py-1 text-center text-[0.8rem] leading-4 text-[var(--journal-muted)]"
       >
-        {concepts[active][1]}
+        {t(concepts[active][1])}
       </figcaption>
     </figure>
   )

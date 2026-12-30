@@ -11,24 +11,3 @@ export function updateAiSearch(values: Record<string, string | null>, push = fal
   if (push) window.history.pushState(null, '', url)
   else window.history.replaceState(null, '', url)
 }
-
-export const aiCopy = {
-  brand: 'AI Resources',
-  navigation: 'AI resources navigation',
-  library: 'Resources',
-  map: 'Roadmap',
-  intro:
-    'Explore the concepts behind AI agents and how they connect, from context and tools to execution and feedback.',
-  category: 'Category',
-  allCategories: 'All categories',
-  clear: 'Clear filter',
-  filterBy: 'Filter by ',
-  closeDrawer: 'Close topic drawer',
-  curated: 'Curated resources',
-  browse: 'Browse this topic in Resources',
-  connected: 'Connected topics',
-  mapNavigation: 'AI topics',
-  grounding: 'Grounding',
-  actions: 'Actions',
-  outputs: 'Outputs',
-} as const

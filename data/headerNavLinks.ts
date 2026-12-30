@@ -1,9 +1,9 @@
 const headerNavLinks = [
-  { href: '/', label: 'Home' },
-  { href: '/blog', label: 'Blogs' },
-  { href: '/projects', label: 'Projects' },
-  { href: '/tags', label: 'Tags' },
-  { href: '/blog/archive', label: 'Archive' },
+  { href: '/', label: 'home' },
+  { href: '/blog', label: 'blog' },
+  { href: '/projects', label: 'projects' },
+  { href: '/tags', label: 'tags' },
+  { href: '/blog/archive', label: 'archive' },
 ] as const
 
 export default headerNavLinks

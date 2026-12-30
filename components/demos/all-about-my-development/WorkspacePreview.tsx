@@ -1,9 +1,12 @@
 'use client'
+import { useLocale } from '@/components/LocaleProvider'
+import { previewText } from '@/data/i18n/previews'
 
 import { useState } from 'react'
 import { Code2, Monitor, Terminal } from 'lucide-react'
 
 export default function WorkspacePreview() {
+  const t = previewText(useLocale())
   const [active, setActive] = useState(0)
   const tools = [
     {
@@ -19,7 +22,7 @@ export default function WorkspacePreview() {
       code: '$ pnpm dev\n→ localhost:3000\nReady to build.',
     },
     {
-      name: 'Hardware',
+      name: t('Hardware'),
       Icon: Monitor,
       text: 'desk.setup',
       code: 'MacBook Pro\nMagic Trackpad\nVarmilo keyboard',
@@ -28,7 +31,7 @@ export default function WorkspacePreview() {
   return (
     <div
       className="post-cover [grid-column:1] mt-3 min-w-0 overflow-hidden rounded-[9px] bg-[#18201d] text-[0.8rem] text-[#dce7df] [border:1px_solid_var(--journal-rule)] [&_button]:min-h-10 [&_button]:cursor-pointer"
-      aria-label="Development workspace preview"
+      aria-label={t('Development workspace preview')}
     >
       <div className="[padding:0.85rem_1rem] [&_>_span]:text-[0.7rem] [&_>_span]:text-[#b1beb6] [&_pre]:mt-2 [&_pre]:min-h-[4.5em] [&_pre]:text-[0.8rem] [&_pre]:leading-[1.5] [&_pre]:whitespace-pre-wrap">
         <span>{tools[active].text}</span>

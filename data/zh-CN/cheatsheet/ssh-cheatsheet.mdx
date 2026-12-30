@@ -1,0 +1,93 @@
+---
+title: '我的 SSH 速查表'
+summary: '开发者常用的 SSH 命令与配置速查。'
+---
+
+SSH 客户端可以通过加密连接登录远程主机、执行命令、传输文件和转发端口。
+
+## 基本 SSH 命令
+
+连接到远程服务器
+
+```bash
+ssh username@remote_host
+```
+
+指定私钥文件
+
+```bash
+ssh -i path/to/key_file username@remote_host
+```
+
+使用特定端口
+
+```bash
+ssh -p 2222 username@remote_host
+```
+
+远程运行命令
+
+```bash
+ssh remote_host command -with -flags
+```
+
+## 高级 SSH 用法
+
+在本地 9999 端口启动 SOCKS 代理。
+
+```bash
+ssh -D 9999 -C username@remote_host
+```
+
+通过跳板机连接目标主机，多个跳板机用逗号分隔。
+
+```bash
+ssh -J username@jump_host username@remote_host
+```
+
+## 公钥认证
+
+私钥保存在本地。服务器通过目标账号的 [~/.ssh/authorized_keys](https://www.ssh.com/ssh/authorized_keys/) 文件识别允许登录的公钥。
+
+### 如何设置公钥认证
+
+1. 生成密钥对
+   ```bash
+   ssh-keygen -t rsa -b 4096 -C "your_email@example.com"
+   ```
+2. 复制您的公钥到服务器(`ssh-copy-id`必须安装在您的本地机)上
+   ```bash
+   ssh-copy-id username@remote_host
+   ```
+3. 保留现有会话，另开终端运行 `ssh -i ~/.ssh/id_rsa username@remote_host`，根据实际情况替换私钥路径、账号和主机名。确认能登录正确的账号后再关闭原会话。
+
+请妥善保管私钥，不要与他人共享。私钥口令用于在本地解锁密钥，与远程账号密码不同。
+
+## 客户端配置
+
+如果经常使用下面的命令，可以给连接设置别名。
+
+```bash
+ssh root@203.0.113.10 -p 2333
+```
+
+在 `~/.ssh/config` 中添加以下配置。
+
+```bash
+Host remoteServer           # host name alias that is easy to memorize
+HostName 203.0.113.10     # host ip or host name
+User root                   # user
+Port 2333                   # port
+IdentityFile ~/.ssh/id_rsa  # private key location
+```
+
+保存配置后，直接使用别名连接。
+
+```bash
+ssh remoteServer
+```
+
+## 参考资料
+
+- [SSH 手册](https://man.openbsd.org/ssh)
+- [SSH 配置指南](https://www.ssh.com/academy/ssh/config)

@@ -1,0 +1,182 @@
+---
+title: '理解单页应用的客户端路由'
+summary: '理解单页应用中的 Hash 路由与 History API 路由，并了解它们各自的部署配置。'
+---
+
+# 什么是客户端路由？
+
+客户端路由在不替换整个文档的情况下更新应用程序的视图和 URL。路由器可以根据需要获取额外的数据或代码。转换成本取决于这些请求以及渲染下一个视图所需的工作量。
+
+# next.js `Link` 组件的工作原理
+
+在 next.js 中，`Link` 组件启用页面之间的客户端导航：
+
+```jsx
+import Link from 'next/link'
+
+function Navigation() {
+  return (
+    <nav>
+      <Link href="/about">About</Link>
+      <Link href="/blog">Blog</Link>
+    </nav>
+  )
+}
+```
+
+对于内部客户端导航，Next.js 会更新路由而不会替换整个 HTML 文档。它仍然可以请求路由数据或服务器渲染的负载。这可以提供：
+
+- 无需完整页面重新加载
+- 更快的页面转换
+- 保留在共享布局和组件中的状态（这些组件保持挂载）；路由组件仍可重置
+- 更好的用户体验
+
+# 如何验证客户端导航
+
+有一种简单的方法来验证客户端导航是否正常工作：
+
+1. 打开浏览器的开发者工具
+2. 使用 Elements/Inspector 面板将 `<html>` 的背景 CSS 属性更改为黄色：
+   ```css
+   html {
+     background: yellow;
+   }
+   ```
+3. 点击导航链接以在不同页面之间切换
+4. 观察黄色背景在页面转换之间是否持续存在
+
+如果背景颜色持续存在，则确认浏览器未执行完整页面重新加载，客户端导航确实正在工作！
+
+## 额外的验证方法
+
+- **Network Tab**：在开发者工具中监视 Network 标签页。使用客户端路由时，您将看到用于数据的 XHR/Fetch 请求，而不是完整的 HTML 文档请求
+- **Loading Indicator**：浏览器地址栏中的原生加载旋转器不会在客户端导航期间出现
+
+# Hash 路由与 HTML5 History API 路由
+
+实现客户端路由主要有两种方法：
+
+## 基于 Hash 的路由
+
+基于 Hash 的路由使用 URL 片段标识符（`#` 符号）来管理路由：
+
+```
+http://www.example.com/#/about
+http://www.example.com/#/blog/post-1
+```
+
+**工作原理：**
+
+- URL 的 Hash 部分（`#` 之后的所有内容）不会在 HTTP 请求中发送给服务器
+- 更改 Hash 不会触发页面重新加载
+- 当 URL Hash 发生变化时，`hashchange` 事件会触发，允许 JavaScript 更新视图
+
+**示例：**
+
+```js
+// Listen for hash changes
+window.addEventListener('hashchange', (event) => {
+  const hash = window.location.hash // e.g., "#/about"
+  // Update the view based on the new hash
+  renderView(hash)
+})
+
+// Navigate programmatically
+window.location.hash = '#/about'
+```
+
+**优点：**
+
+- 在所有浏览器中工作，包括旧版浏览器
+- 无需服务器配置
+- 易于实现
+
+**缺点：**
+
+- 带有 `#` 符号的 URL 看起来不够整洁
+- 不适合 SEO（尽管现代搜索引擎可以处理它）
+- 无法充分利用浏览器历史 API
+
+## HTML5 History API 路由
+
+History API 提供了一组方法，可以在不重新加载页面的情况下操作浏览器的会话历史：
+
+```js
+// Navigate to a new URL
+history.pushState({ page: 'about' }, 'About', '/about')
+
+// Listen for navigation events
+window.addEventListener('popstate', (event) => {
+  console.log('Location:', window.location.pathname)
+  console.log('State:', event.state)
+  // Update the view based on the new URL
+  renderView(window.location.pathname)
+})
+```
+
+**关键方法：**
+
+- **`pushState(state, title, url)`**：向浏览器历史记录添加新条目
+- **`replaceState(state, title, url)`**：修改当前历史记录条目
+- **`popstate` 事件**：当用户通过浏览器的后退/前进按钮导航时触发
+
+**优点：**
+
+- 无哈希符号的干净、语义化 URL
+- 更适合 SEO
+- 完全控制浏览器历史
+- 可为每个历史记录条目传递状态对象
+
+**缺点：**
+
+- 需要服务器配置以处理直接 URL 访问
+- 仅适用于现代浏览器（尽管今天这很少是个问题）
+
+# History api 路由的服务器配置
+
+对于静态、客户端渲染的 SPA，配置服务器使应用路由回退到 `index.html`，以便直接访问能到达客户端路由器。下面的例子描述了该部署模型。像 Next.js 这样的服务端渲染框架通过其自身的服务器或支持的托管设置处理路由请求。不要用通用的 SPA 回退替换这些处理器。
+
+## 本地开发设置的 Webpack 开发服务器
+
+```js
+module.exports = {
+  entry: {
+    app: './src/index.js',
+  },
+  devServer: {
+    // This line is the important part for history api routing
+    historyApiFallback: true,
+    port: 3000,
+    hot: true,
+  },
+}
+```
+
+`historyApiFallback: true` 选项指示开发服务器为任何 404 响应提供 `index.html`。
+
+## 生产设置的 Nginx 配置
+
+```nginx
+server {
+  listen 80;
+  server_name example.com;
+
+  location / {
+    root /home/dist;
+    index index.html index.htm;
+    try_files $uri $uri/ /index.html;
+  }
+}
+```
+
+`try_files` 指令尝试提供请求的文件，然后是目录，如果两者都不存在则回退到 `index.html`。
+
+# 结论
+
+客户端路由是现代 Web 应用的基础，提供快速、无缝的导航体验。虽然基于哈希的路由更简单且随处可用，但 html5 history api 以需要正确服务器配置为代价提供了更干净的 URL 和更好的 SEO。当使用像 next.js、react router 或 vue router 这样的框架时，其中许多复杂性被抽象掉了——但了解底层机制有助于您调试问题并做出明智的架构决策。
+
+# 参考文献
+
+- [MDN: SPA](https://developer.mozilla.org/en-US/docs/Glossary/SPA)
+- [MDN: History.pushState()](https://developer.mozilla.org/en-US/docs/Web/API/History/pushState)
+- [MDN：popstate 事件](https://developer.mozilla.org/en-US/docs/Web/API/Window/popstate_event)

@@ -1,0 +1,890 @@
+---
+title: '理解 HTTP 协议'
+summary: '详解 HTTP 状态码、请求头与响应头、请求方法和代理模式，以及 CORS、XSS 和 CSRF 相关的安全实践。'
+---
+
+# 引言
+
+HTTP 描述了请求与响应的语义：方法意味着什么、状态码如何报告结果，以及头部如何控制解释和缓存。这是这些决策的参考依据，随后是对中间件和传输安全的概述。如需了解完整的登录流程，请参见 [认证指南](/blog/guide-to-authentication)。
+
+# HTTP 状态码
+
+HTTP 状态码是三位数字，用于指示 HTTP 请求的结果。请参阅 [完整的 HTTP 状态码列表](https://toolhub.run/tools/http-status-code) 以获取完整参考。让我们探索一些最重要且相关的状态码：
+
+## 301 - 永久重定向
+
+301 状态码表示所请求的资源已永久移动到新 URL。这对 SEO 至关重要，因为搜索引擎将更新其索引以指向新位置。
+
+**使用场景：**
+
+- 网站域名变更
+- URL 结构重组
+- 合并重复内容
+
+```js
+// Example: express.js permanent redirect
+app.get('/old-page', (req, res) => {
+  res.redirect(301, '/new-page')
+})
+```
+
+## 302 - 临时重定向
+
+与 301 不同，302 状态码表示临时重定向。原始 URL 仍应被用于未来的请求。
+
+**使用场景：**
+
+- 测试不同的页面版本（A/B 测试）
+- 临时维护页面
+- **URL 缩短服务** - 短链接使用 302 重定向以保留原始短链接的统计信息
+
+**Ajax 请求可以被重定向吗？**
+
+是的，Ajax 请求可以自动跟随重定向。然而，行为取决于 HTTP 方法：
+
+- `GET` 请求：浏览器会自动跟随重定向
+- `POST` 请求：浏览器在跟随重定向时可能会将方法更改为 `GET`（取决于状态码）
+
+```js
+// Ajax will automatically follow redirects
+fetch('/api/endpoint').then((response) => {
+  // If there was a redirect, response.url will show the final URL
+  console.log('Final URL:', response.url)
+  return response.json()
+})
+```
+
+## 304 - 未修改（缓存）
+
+304 状态码用于**条件请求**以利用浏览器缓存。当客户端拥有资源的缓存版本时，它可以发送带有 `If-Modified-Since` 或 `If-None-Match` 等头部的条件请求。如果资源未发生变化，服务器将返回 304，浏览器则使用其缓存版本。
+
+```http
+// Request with conditional headers
+GET /style.css HTTP/1.1
+Host: example.com
+If-Modified-Since: Wed, 21 Oct 2025 07:28:00 GMT
+
+// Response (resource not modified)
+HTTP/1.1 304 Not Modified
+Cache-Control: max-age=3600
+```
+
+这显著减少了带宽使用并提高了页面加载时间。
+
+## 401 - 需要认证
+
+401 状态码表示请求需要**认证**。客户端必须提供有效凭据以访问资源。
+
+```http
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer realm="example"
+```
+
+**常见的认证方法：**
+
+- 基础认证（Basic Authentication）
+- 持有者令牌（Bearer Token，例如 JWT）
+- OAuth
+- 单点登录（SSO）
+- 二维码（QRCodes）
+
+如需了解完整的认证方法指南，请参见 [Web 认证方法完整指南](https://headwindz.me/blog/guide-to-authentication)。
+
+## 403 - 禁止（授权）
+
+虽然 401 关乎**身份认证**（证明你是谁），而 403 关乎**授权**（你被允许做什么）。即使拥有有效凭证，你也可能没有访问资源的权限。例如，普通用户可能被认证并被允许查看论坛帖子，但当尝试删除由另一用户创建的帖子时，他们会收到 403 错误，因为他们缺乏必要的授权，如管理员权限或帖子所有权等。
+
+```js
+// Authentication
+if (!user) {
+  return res.status(401).json({ error: 'Authentication required' })
+}
+// Authorization
+if (!user.hasPermission('admin')) {
+  return res.status(403).json({ error: 'Insufficient permissions' })
+}
+```
+
+## 429 - 请求过多
+
+429 状态码表示用户在给定时间段内发送了太多请求（速率限制）。
+
+```http
+HTTP/1.1 429 Too Many Requests
+Retry-After: 3600
+```
+
+**常见用例：**
+
+- 防止滥用的 API 速率限制
+- 防御 DDoS 攻击
+- 确保公平的资源使用
+
+```js
+// Express rate limiting example
+const rateLimit = require('express-rate-limit')
+
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100,
+  message: 'Too many requests, please try again later',
+})
+
+app.use('/api/', limiter)
+```
+
+## 500 - 内部服务器错误
+
+500 状态码表示服务器遇到了意外情况，无法处理请求。
+
+```http
+HTTP/1.1 500 Internal Server Error
+Content-Type: application/json
+
+{"error": "An unexpected error occurred"}
+```
+
+**常见原因：**
+
+- 服务器代码中的未处理异常
+- 数据库连接失败
+- 缺少配置
+- 代码缺陷
+
+**最佳实践：** 始终记录 500 错误并向客户端返回通用消息（不要暴露内部细节）。
+
+## 502 - 坏网关
+
+502 状态码表示充当 `gateway` 或 `proxy` 的服务器从上游服务器收到了无效响应。
+
+```http
+HTTP/1.1 502 Bad Gateway
+```
+
+**常见原因：**
+
+- 后端应用服务器宕机
+- 无效或不完整的上游响应。超时通常报告为 504
+- 反向代理无法到达后端
+- DNS 解析失败
+
+## 503 - 服务不可用
+
+503 状态码表示服务器暂时无法处理请求，通常是由于维护或过载。
+
+```http
+HTTP/1.1 503 Service Unavailable
+Retry-After: 120
+```
+
+**常见原因：**
+
+- 计划内的维护
+- 服务器过载
+- 部署期间的优雅关闭
+- 数据库维护
+
+```js
+// Maintenance mode example
+app.use((req, res, next) => {
+  if (process.env.MAINTENANCE_MODE === 'true') {
+    return res.status(503).json({
+      error: 'Service temporarily unavailable for maintenance',
+    })
+  }
+  next()
+})
+```
+
+## 504 - 网关超时
+
+当上游服务器未能及时响应以完成请求时，网关或代理会返回 504。请比较其上游计时和错误日志与后端日志。502 表示无效的上游响应。[HTTP gateway status codes](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.6)。
+
+# HTTP 头
+
+HTTP 头是与请求和响应一起发送的关键值对，用于传达通信的元数据。它们控制缓存、身份认证、内容类型、安全策略等。
+
+## 请求头
+
+请求头由客户端发送，以提供关于请求和客户端本身的信息。
+
+### Host 头
+
+`Host` 头在 HTTP/1.1 及后续版本中至关重要。它指定服务器的域名，并可选地指定 TCP 端口号。
+
+**为什么这很重要？**
+
+单个 IP 地址可以托管多个网站（虚拟主机）。`Host` 头告诉服务器客户端想要访问哪个网站。
+
+```http
+GET /index.html HTTP/1.1
+Host: www.example.com
+```
+
+**没有 Host 头**，当多个域名指向同一个 IP 地址时，服务器将无法知道要提供哪个网站。
+
+```nginx
+// Nginx virtual host configuration example
+server {
+  listen 80;
+  server_name example.com;
+  root /var/www/example;
+}
+
+server {
+  listen 80;
+  server_name another.com;
+  root /var/www/another;
+}
+```
+
+### Content-type 头（请求）
+
+在向服务器发送数据时（在 POST、PUT 或 PATCH 请求中），`Content-Type` 头告诉服务器如何解释请求体。这对于正确解析数据至关重要。
+
+#### 1. application/json
+
+现代 API 中最常见的内容类型。用于发送结构化数据。
+
+```js
+// Client-side example
+fetch('/api/users', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ name: 'John', email: 'john@example.com' }),
+})
+```
+
+```http
+<!-- Raw http -->
+POST /api/users HTTP/1.1
+Host: example.com
+Content-Type: application/json
+{"name": "John", "email": "john@example.com"}
+```
+
+**后端解析：**
+
+```js
+// Node.js (vanilla HTTP server)
+const http = require('http')
+
+const server = http.createServer((req, res) => {
+  if (req.method === 'POST' && req.url === '/api/users') {
+    let body = ''
+
+    req.on('data', (chunk) => {
+      body += chunk.toString()
+    })
+
+    req.on('end', () => {
+      const data = JSON.parse(body) // Parse JSON string
+      console.log(data.name) // "John"
+      console.log(data.email) // "john@example.com"
+      res.end(JSON.stringify({ success: true }))
+    })
+  }
+})
+```
+
+#### 2. application/x-www-form-urlencoded
+
+用于简单的 HTML 表单提交。数据以键值对形式编码，由 `&` 分隔。
+
+```html
+<form action="/login" method="POST">
+  <input type="text" name="username" />
+  <input type="password" name="password" />
+  <button type="submit">Login</button>
+</form>
+```
+
+```http
+<!-- Raw http -->
+POST /login HTTP/1.1
+Host: example.com
+Content-Type: application/x-www-form-urlencoded
+
+username=john_doe&password=secretpass123
+```
+
+**后端解析：**
+
+```js
+// Node.js (vanilla HTTP server)
+const http = require('http')
+const querystring = require('querystring')
+
+const server = http.createServer((req, res) => {
+  if (req.method === 'POST' && req.url === '/login') {
+    let body = ''
+
+    req.on('data', (chunk) => {
+      body += chunk.toString()
+    })
+
+    req.on('end', () => {
+      // Parse form-encoded data: key1=value1&key2=value2
+      const data = querystring.parse(body)
+      console.log(data.username) // "john_doe"
+      console.log(data.password) // "secretpass123"
+      res.end(JSON.stringify({ authenticated: true }))
+    })
+  }
+})
+```
+
+#### 3. Multipart/form-data
+
+用于通过 HTML 表单上传文件。它允许在单个请求中发送二进制数据（如图像、视频、PDF）以及文本数据。
+
+```html
+<form action="/upload" method="POST" enctype="multipart/form-data">
+  <input type="text" name="username" />
+  <input type="file" name="avatar" />
+  <button type="submit">Upload</button>
+</form>
+```
+
+**后端解析：**
+
+服务器需要解析 multipart 数据以提取各个字段和文件。主体被边界分隔分成部分。
+
+```http
+POST /upload HTTP/1.1
+Host: example.com
+Content-Type: multipart/form-data; boundary=----WebKitFormBoundary7MA4YWxkTrZu0gW
+
+------WebKitFormBoundary7MA4YWxkTrZu0gW
+Content-Disposition: form-data; name="username"
+
+john_doe
+------WebKitFormBoundary7MA4YWxkTrZu0gW
+Content-Disposition: form-data; name="avatar"; filename="photo.jpg"
+Content-Type: image/jpeg
+
+[binary data]
+------WebKitFormBoundary7MA4YWxkTrZu0gW--
+```
+
+```js
+// Node.js (vanilla - simplified example)
+const http = require('http')
+const fs = require('fs')
+
+const server = http.createServer((req, res) => {
+  if (req.method === 'POST' && req.url === '/upload') {
+    // Extract boundary from Content-Type header
+    const boundary = req.headers['content-type'].split(';')[1].trim().replace('boundary=', '')
+
+    // Manually parse multipart body (complex - usually handled by libraries)
+    let body = Buffer.alloc(0)
+    req.on('data', (chunk) => {
+      body = Buffer.concat([body, chunk])
+    })
+
+    req.on('end', () => {
+      // Split by boundary and extract parts
+      const parts = body.toString().split(`--${boundary}`)
+      // Further parsing needed to extract fields and files
+      res.end('Upload received')
+    })
+  }
+})
+```
+
+**注意：** Multipart 解析很复杂，因此大多数框架和语言都为此内容类型提供了内置或库支持。
+
+#### text/plain
+
+发送到服务器的原始文本数据。
+
+```http
+<!-- Raw http -->
+POST /api/logs HTTP/1.1
+Host: example.com
+Content-Type: text/plain
+```
+
+**后端解析**
+
+```js
+// Node.js (vanilla HTTP server)
+const http = require('http')
+
+const server = http.createServer((req, res) => {
+  if (req.method === 'POST' && req.url === '/api/logs') {
+    let body = ''
+    req.on('data', (chunk) => {
+      body += chunk.toString()
+    })
+
+    req.on('end', () => {
+      console.log('Received log:', body) // Raw text string
+      res.end(JSON.stringify({ received: true }))
+    })
+  }
+})
+```
+
+### User-agent 头
+
+标识发起请求的客户端应用程序。可用于日志记录、分析和兼容性决策。
+
+```bash
+GET /index.html HTTP/1.1
+Host: example.com
+User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
+```
+
+### Accept 头
+
+告诉服务器客户端可以处理哪些内容类型。服务器应优先返回请求的格式。
+
+```bash
+GET /api/data HTTP/1.1
+Host: api.example.com
+Accept: application/json, application/xml;q=0.9, */*;q=0.8
+```
+
+`q` 参数表示质量/偏好（1.0 最高）。
+
+### Referer 头
+
+指示发起请求的页面的 URL。可用于分析和安全（CSRF 防护）。
+
+```bash
+GET /article/123 HTTP/1.1
+Host: example.com
+Referer: https://example.com/search?q=javascript
+```
+
+**注意：** 出于历史原因，该头名称拼写为"Referer"而非"Referrer"。
+
+## 响应头
+
+响应头由服务器发送，以提供有关响应和服务器行为的信息。
+
+### Content-type 头（响应）
+
+在响应中，`Content-Type` 告诉客户端如何解释响应体。它由服务器根据返回的资源设置。
+
+```bash
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"id": 1, "name": "John"}
+```
+
+常见的响应内容类型：
+
+- `text/html` - HTML 文档
+- `application/json` - JSON 数据
+- `text/css` - CSS 样式表
+- `application/javascript` - JavaScript 文件
+- `image/png`, `image/jpeg` - 图像
+- `application/pdf` - PDF 文档
+
+### 缓存控制头
+
+控制浏览器和代理的缓存行为，减少带宽使用并提升性能。
+
+```bash
+# Public resource, cached for 1 hour
+HTTP/1.1 200 OK
+Cache-Control: public, max-age=3600
+
+# Private resource, cached for 24 hours
+HTTP/1.1 200 OK
+Cache-Control: private, max-age=86400
+
+# Always revalidate before using
+HTTP/1.1 200 OK
+Cache-Control: no-cache, must-revalidate
+```
+
+常见指令：
+
+- `max-age=<seconds>` - 资源有效时长
+- `public` - 任何缓存均可缓存
+- `private` - 仅客户端可缓存，代理不可缓存
+- `no-cache` - 使用前必须重新验证服务器
+- `no-store` - 永不缓存
+
+### Set-cookie 头
+
+向客户端发送 cookie，使其被存储并在后续请求中发送。
+
+```bash
+HTTP/1.1 200 OK
+Set-Cookie: sessionId=abc123; Path=/; HttpOnly; Secure; SameSite=Strict
+```
+
+安全属性：
+
+- `HttpOnly` - Cookie 无法通过 JavaScript 访问（防止 XSS 窃取）
+- `Secure` - 仅通过 HTTPS 发送
+- `SameSite` - 防护 CSRF 攻击（Strict、Lax 或 None）
+
+### Access-control-allow-origin 头
+
+CORS 的一部分，告知浏览器哪些源可以访问该资源。
+
+```bash
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: https://trusted-site.com
+Access-Control-Allow-Methods: GET, POST, PUT, DELETE
+Access-Control-Allow-Headers: Content-Type, Authorization
+```
+
+### 安全头
+
+增强安全性的重要头：
+
+```bash
+HTTP/1.1 200 OK
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'
+```
+
+- `Strict-Transport-Security` - 强制 HTTPS 连接
+- `X-Content-Type-Options` - 防止 MIME 类型探测
+- `X-Frame-Options` - 防止点击劫持
+- `Content-Security-Policy` - 控制可加载的资源
+
+# HTTP 方法
+
+HTTP 定义了若干种方法来指示对资源的期望操作：
+
+## Get
+
+**获取**服务器上的数据。应**幂等**（多次相同请求应具有相同效果）且无副作用。
+
+```js
+fetch('/api/users/123').then((res) => res.json())
+```
+
+## Post
+
+**提交**数据以创建新资源。非幂等：多次相同请求可能创建多个资源。
+
+```js
+fetch('/api/users', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ name: 'John', email: 'john@example.com' }),
+})
+```
+
+## Put
+
+**完全替换**现有资源。幂等：多次相同请求应具有相同效果。
+
+```js
+fetch('/api/users/123', {
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ name: 'John Doe', email: 'john@example.com' }),
+})
+```
+
+## Patch
+
+**部分更新**资源。是否幂等取决于实现。
+
+```js
+fetch('/api/users/123', {
+  method: 'PATCH',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: 'newemail@example.com' }),
+})
+```
+
+## Delete
+
+**移除**资源。幂等：多次删除同一资源的效果等同于删除一次。
+
+```js
+fetch('/api/users/123', {
+  method: 'DELETE',
+})
+```
+
+# 代理和网关
+
+## 网关
+
+在 HTTP 术语中，**网关**（也称为反向代理）接受请求，仿佛它本身就是一个源服务器，并将请求转发至后端服务。它可能会转换协议，但转换并非必需。应用**API 网关**通常在此面向后端的边界上添加身份认证、速率限制和请求路由功能。
+
+**前向代理**由客户端选择，用于代表其发送请求。有用的区别在于哪一方选择中介以及它如何呈现自身，而非两个连接是否使用相同的协议。参见 [HTTP 中介定义](https://www.rfc-editor.org/rfc/rfc9110.html#section-3.7)。
+
+## 代理角色
+
+### 前向代理
+
+前向代理位于客户端与互联网之间。客户端显式地向代理发送请求，随后由代理将其转发至目标服务器。
+
+**优势：**
+
+- 匿名性：隐藏客户端 IP 地址，使其不被目标服务器看到
+- 内容过滤：阻止访问特定网站或内容
+- 缓存：提升对频繁访问资源的性能表现
+- 绕过地理限制：访问来自不同区域的内容
+- 监控：跟踪并记录客户端活动
+
+**使用场景：**
+
+- 企业网络安全：监控员工互联网使用情况
+- ISP 级缓存：减少带宽使用量
+- VPN 服务：隐藏实际 IP 地址
+
+```
+Client → Forward Proxy → Internet → Destination Server
+```
+
+### 反向代理
+
+反向代理位于 Web 服务器前方，将客户端请求转发至合适的后端服务器。客户端不知道自己在与代理通信；它们认为自己在与源服务器对话。
+
+**优势：**
+
+- 负载均衡：在多个后端服务器之间均匀分配流量
+- 缓存：存储频繁访问的静态和动态内容
+- 安全性：隐藏后端服务器细节，充当防火墙
+- 压缩：在向客户端发送前压缩响应
+- 请求路由：基于 URL、主机名或其他标准进行路由
+
+**使用场景：**
+
+- Web 服务器加速：Nginx、Apache 作为应用服务器前的反向代理
+- CDN：Cloudflare、Akamai 作为全球范围内的反向代理
+- API 扩展：将 API 请求分发至多个后端服务器
+- 零停机部署：逐步在不同服务器版本间切换流量
+
+```
+Client → Internet → Reverse Proxy → Backend Server 1
+                                  → Backend Server 2
+                                  → Backend Server 3
+```
+
+**示例配置：**
+
+```nginx
+# Nginx reverse proxy configuration
+upstream backend {
+  server backend1.example.com:8080;
+  server backend2.example.com:8080;
+  server backend3.example.com:8080;
+}
+
+server {
+  listen 80;
+  server_name api.example.com;
+
+  location / {
+    proxy_pass http://backend;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Real-IP $remote_addr;
+  }
+}
+```
+
+**流行的反向代理：** Nginx、Apache、HAProxy、Cloudflare、AWS ALB
+
+## 根据需要合并职责
+
+| 角色               | 边界                  | 典型职责                               |
+| ------------------ | --------------------- | -------------------------------------- |
+| 前向代理           | 由客户端选择          | 出站访问策略、转发、缓存               |
+| 反向代理/HTTP 网关 | 向客户端呈现源接口    | 后端路由、TLS 终止、负载均衡           |
+| 应用 API 网关      | 作为应用 API 的入口点 | 身份认证、配额限制、路由、可选协议转换 |
+
+一个服务可以执行其中几项工作。一个应用程序可以在 API 网关前放置 Nginx，但额外的跳转需要理由，例如独立的拥有权或策略要求；术语本身并不要求这样做。
+
+# 安全性
+
+## 跨域资源共享（CORS）
+
+Web 浏览器为了实现安全而实施**同源策略**，该策略限制了来自一个源的文档或脚本如何与另一个源的资源进行交互。
+
+**源**由以下部分组成：
+
+- 协议（HTTP/HTTPS）
+- 域名（example.com）
+- 端口（80、443 等）
+
+```js
+// Same origin
+https://example.com/page1
+https://example.com/page2
+
+// Different origins
+https://example.com (different protocol)
+http://example.com
+
+https://api.example.com (different subdomain)
+https://example.com
+
+https://example.com:8080 (different port)
+https://example.com
+```
+
+**CORS 头**允许服务器指定哪些源可以访问其资源：
+
+```js
+// Server-side CORS configuration
+app.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', 'https://trusted-site.com')
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE')
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+  res.header('Access-Control-Allow-Credentials', 'true')
+  next()
+})
+```
+
+**预检请求**：对于复杂请求（非简单方法、自定义头），浏览器首先发送一个 OPTIONS 请求以检查实际请求是否被允许。
+
+要测试请求是否会触发 CORS 限制，请使用 [Will It CORS?](https://toolhub.run/tools/will-it-cors)
+
+## XSS（跨站脚本）
+
+当攻击者将恶意脚本注入到其他用户浏览的网页中时，就会发生 XSS。这发生在用户输入在渲染前未得到适当清理时。
+
+**易受攻击的代码示例**：
+
+```js
+// Dangerous! User input directly inserted into HTML
+app.get('/search', (req, res) => {
+  const query = req.query.q
+  res.send(`<h1>Search results for: ${query}</h1>`)
+})
+
+// Attack: /search?q=<script>alert('XSS')</script>
+```
+
+**预防措施**：
+
+1. 在渲染前**转义用户输入**
+2. 使用**内容安全策略（CSP）** 头
+3. 清理 HTML 输入
+4. 使用默认自动转义的现代框架（React、Vue）
+
+```js
+// Safe: Using template engines with auto-escaping
+app.get('/search', (req, res) => {
+  res.render('search', { query: req.query.q }) // Auto-escaped
+})
+
+// CSP header
+res.setHeader('Content-Security-Policy', "default-src 'self'")
+```
+
+### CSRF（跨站请求伪造）
+
+CSRF 诱使已认证的用户在已认证的 Web 应用程序上执行不想要的操作。
+
+**攻击场景**：
+
+1. 用户在 `bank.com` 登录
+2. 用户访问恶意网站 `evil.com`
+3. `evil.com` 页面中包含以下内容：`<img src="https://bank.com/transfer?to=attacker&amount=1000">`
+4. 浏览器自动随请求发送 Cookie
+5. 银行将资金转账给攻击者
+
+**预防措施**：
+
+```js
+// 1. CSRF tokens
+app.use(csrf())
+
+app.get('/form', (req, res) => {
+  res.render('form', { csrfToken: req.csrfToken() })
+})
+
+// 2. SameSite cookie attribute
+res.cookie('session', sessionId, {
+  httpOnly: true,
+  sameSite: 'strict', // or 'lax'
+})
+
+// 3. Verify Origin/Referer headers
+app.use((req, res, next) => {
+  const origin = req.get('origin')
+  if (origin && !origin.includes('trusted-domain.com')) {
+    return res.status(403).send('Forbidden')
+  }
+  next()
+})
+```
+
+## SQL 注入
+
+当用户输入直接拼接到 SQL 查询中时，就会发生 SQL 注入，这允许攻击者执行任意 SQL 命令。
+
+**易受攻击的代码**：
+
+```js
+// Dangerous!
+const userId = req.params.id
+const query = `SELECT * FROM users WHERE id = ${userId}`
+db.query(query)
+
+// Attack: /users/1 OR 1=1-- (returns all users)
+```
+
+**预防：**
+
+```js
+// Use parameterized queries / prepared statements
+const query = 'SELECT * FROM users WHERE id = ?'
+db.query(query, [userId])
+
+// Or use ORMs
+const user = await User.findById(userId)
+```
+
+**通用规则：** **永远不要信任用户输入。** 在构建 SQL 语句或在 HTML 中渲染用户数据时，始终进行验证、清理并使用参数化查询。
+
+# HTTPS 与加密
+
+HTTPS 使用 TLS 保护 HTTP 消息，提供机密性、完整性和服务器认证。传输层取决于 HTTP 版本。
+
+## HTTP/1.1 和 HTTP/2 的 TCP 握手
+
+对于新的基于 TCP 的 HTTPS 连接，TCP 握手在 TLS 协商安全之前建立传输：
+
+1. 客户端发送 SYN。
+2. 服务器回复 SYN-ACK。
+3. 客户端发送 ACK。
+
+HTTP/3 使用 UDP 上的 QUIC，并将 TLS 1.3 集成到 QUIC 的连接建立中；它不以该 TCP 交换开始。[HTTP/3 规范](https://www.rfc-editor.org/rfc/rfc9114.html)。
+
+## TLS 1.3 证书认证握手
+
+以下是一个简化的完整握手过程，使用临时密钥协商，而非恢复的 PSK 会话：
+
+1. **ClientHello：** 客户端提供支持的版本、算法和密钥共享。
+2. **ServerHello：** 服务器选择参数并提供其密钥共享。双方对等方推导握手流量密钥。
+3. **Server authentication：** 服务器发送加密的握手消息，包括其证书链、CertificateVerify 签名和 Finished。客户端检查链、主机名、有效性、签名和 Finished 值。
+4. **Client Finished：** 客户端完成握手。应用流量使用推导出的对称流量密钥。
+
+<SketchDiagram
+  src="/static/images/understanding-http/tls-handshake.svg"
+  alt="TLS 1.3 handshake: client and server exchange key shares, derive handshake keys, authenticate the server, and exchange protected HTTP data."
+  width={960}
+  height={900}
+/>
+
+服务器的证书密钥用于认证握手。在 TLS 1.3 中，它不用于加密客户端生成的预主密钥。该较旧的 RSA 密钥传输模式已从协议中移除。[TLS 1.3 规范](https://www.rfc-editor.org/rfc/rfc8446.html)。
+
+## 密钥协商、签名和对称保护
+
+公钥机制承担不同的任务：密钥协商建立共享秘密，而签名用于认证对等方和握手。随后使用对称认证加密（如 AES-GCM 或 ChaCha20-Poly1305）高效地保护流量。将这些视为独立操作，而不是将所有公钥密码学描述为用公钥加密并用私钥解密。
+
+# 结论
+
+将 HTTP 交换作为一个整体来看：方法表达请求的操作，状态报告结果，而标头描述如何解释、缓存或处理消息。代理可以在途中添加路由和策略，而 HTTPS 保护承载这些消息的连接。
+
+在调试时，从您能观察到的请求和响应开始。检查方法、URL、状态码及相关标头，然后追踪请求经过的任何中间代理。TLS 故障可能导致 HTTP 响应根本无法到达，因此在应用特定于该版本的解释之前，先检查协商的 HTTP 和 TLS 版本。

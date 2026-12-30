@@ -1,10 +1,11 @@
+'use client'
 import HotBadge from '@/components/HotBadge'
 import { formatDate } from 'pliny/utils/formatDate'
 import { CoreContent } from 'pliny/utils/contentlayer'
 import type { Blog } from 'contentlayer/generated'
 import Link from '@/components/Link'
 import Tag from '@/components/Tag'
-import siteMetadata from '@/data/siteMetadata'
+import { useMessages } from './LocaleProvider'
 
 type PostPreviewListProps = {
   posts: CoreContent<Blog>[]
@@ -17,6 +18,7 @@ export default function PostPreviewList({
   heading: Heading = 'h2',
   children,
 }: PostPreviewListProps) {
+  const t = useMessages()
   return (
     <div className="journal-archive">
       <div className="min-w-0 flex-1">
@@ -27,10 +29,10 @@ export default function PostPreviewList({
               <li key={path} className="py-8 first:pt-0">
                 <article className="flex flex-col gap-1.5">
                   <dl>
-                    <dt className="sr-only">Published on</dt>
+                    <dt className="sr-only">{t.posts.published}</dt>
                     <dd className="flex flex-wrap items-center gap-3 text-base leading-6 font-medium text-gray-500 dark:text-gray-400">
                       <time dateTime={date} suppressHydrationWarning>
-                        {formatDate(date, siteMetadata.locale)}
+                        {formatDate(date, t.dateLocale)}
                       </time>
                       {post.hot && <HotBadge />}
                     </dd>

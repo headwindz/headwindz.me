@@ -1,0 +1,130 @@
+---
+title: '如何解决 React 中 SVG ID 重复的问题'
+summary: '用 React 的 useId 避免 SVG ID 冲突，并了解何时可以通过简化图标省去 ID。'
+---
+
+在构建现代 Web 应用时，您通常会将 SVG 文件作为 React 组件导入，用于图标、插图或图形。然而，当使用包含相同内部 ID 的多个 SVG 实例时，会出现一个常见但微妙的问题：**重复 ID 冲突**。此问题可能导致视觉故障、渐变损坏、裁剪路径错误以及可访问性问题。在本文中，我将解释这些冲突的原因，并展示多种修复方法。
+
+# 问题所在
+
+SVG 文件通常使用内部 ID 引用元素，如渐变、遮罩、滤镜和裁剪路径。根据 HTML 规范，**ID 必须在文档内唯一**。当您在一页上渲染相同的 SVG 多次，或使用具有相同 `id` 的不同 SVG 时，您违反了这一要求。浏览器只能引用具有该 ID 的第一个元素，导致后续引用失败或行为不可预测。
+
+## 示例：损坏的 SVG
+
+[svg duplicate ids demo](demo://svg-duplicate-ids/duplicate-ids.tsx)
+
+**为什么第一个图标隐藏时第二个图标会消失？**
+
+这展示了重复 ID 问题的一个关键方面。两个图标都使用 `id="gradient"` 为其渐变定义。由于 ID 必须唯一，浏览器仅识别第一次出现。当第二个图标引用 `fill="url(#gradient)"` 时，它实际上指向第一个图标的渐变——而不是它自己的。
+
+当您使用 `display: none` 隐藏第一个图标时，其整个 SVG 子树（包括 `<linearGradient id="gradient">` 定义）被从渲染树中移除。第二个图标中的 `url(#gradient)` 引用现在指向空内容，导致其失去填充并呈现为不可见。这就是为什么您会看到第二个图标消失，尽管它在 DOM 中仍然可见。
+
+**关键要点**：具有重复 ID 的元素不会获得独立的定义。它们都共享对 DOM 中第一个出现的元素的相同引用。
+
+## 现实影响
+
+- **视觉故障**：颜色、渐变或滤镜可能出现错误
+- **可访问性问题**：`aria-labelledby` 和 `aria-describedby` 可能引用错误的元素
+- **裁剪路径失败**：多个组件可能共享相同的裁剪区域
+- **难以调试**：该问题仅在存在多个实例时出现
+
+# 解决方案
+
+## 方案 1：使用自定义钩子进行运行时 ID 生成
+
+如果您无法修改构建配置或需要更多控制，您可以使用自定义 React 钩子在运行时创建 ID：
+
+```tsx
+import { useRef } from 'react'
+
+let idCounter = 0
+
+function useUniqueId(prefix = 'id') {
+  const idRef = useRef(null)
+
+  if (idRef.current === null) {
+    idRef.current = `${prefix}-${++idCounter}`
+  }
+
+  return idRef.current
+}
+
+function IconWithGradient() {
+  const gradientId = useUniqueId('gradient')
+
+  return (
+    <svg viewBox="0 0 100 100">
+      <defs>
+        <linearGradient id={gradientId}>
+          <stop offset="0%" stopColor="blue" />
+          <stop offset="100%" stopColor="red" />
+        </linearGradient>
+      </defs>
+      <circle cx="50" cy="50" r="40" fill={`url(#${gradientId})`} />
+    </svg>
+  )
+}
+```
+
+```tsx
+import { useId } from 'react'
+
+function IconWithGradient() {
+  const id = useId() // Generates a unique id like ":r1:"
+  const gradientId = `gradient-${id}`
+
+  return (
+    <svg viewBox="0 0 100 100">
+      <defs>
+        <linearGradient id={gradientId}>
+          <stop offset="0%" stopColor="blue" />
+          <stop offset="100%" stopColor="red" />
+        </linearGradient>
+      </defs>
+      <circle cx="50" cy="50" r="40" fill={`url(#${gradientId})`} />
+    </svg>
+  )
+}
+```
+
+对于受控的仅客户端 React 17 应用，计数器可以区分同一模块内的实例。它不提供稳定的服务器/客户端 ID，且独立打包的副本可以有各自的计数器。不要将此回退方案用于服务端渲染或水合。在这种设置下，请优先使用调用方提供的显式 ID。[React useId](https://react.dev/reference/react/useId) 在服务器和客户端树达成一致时处理匹配的 ID。
+
+## 解决方案 2：不带 ID 的内联 SVG
+
+如果实心填充满足设计要求，移除渐变也会移除其 ID 引用。这会改变外观。它不是必须保留渐变的图标的等效修复方案：
+
+```tsx
+// Instead of using url(#gradient)
+<svg viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="gradient">
+      <stop offset="0%" stopColor="blue" />
+      <stop offset="100%" stopColor="red" />
+    </linearGradient>
+  </defs>
+  <circle fill="url(#gradient)" />
+</svg>
+
+// Use direct colors or CSS variables
+<svg viewBox="0 0 100 100">
+  <circle fill="var(--gradient-color)" />
+</svg>
+```
+
+## 最佳实践
+
+1. **为您的使用场景选择正确的解决方案**：
+   - 运行时钩子：当您需要动态控制时
+   - 无 ID：用于没有渐变/滤镜的简单图标
+
+2. **使用多个实例进行测试**：始终通过在页面上多次渲染来测试 SVG
+
+3. **检查您的 SVG 源**：审查从设计工具（Figma、Illustrator）导出的 SVG，查找不必要的 `id`
+
+4. **使用一致的命名约定**：如果手动添加前缀，请使用清晰的命名约定，如 `component-element-id`
+
+# 结论
+
+SVG ID 属于文档，因此每个渲染的图标都需要为其定义和匹配的引用提供唯一的 ID。在可复用的 React 组件中使用 `useId` 可将这些引用绑定到正确的实例。如果设计无需渐变或滤镜即可工作，简化 SVG 可以完全消除对 ID 的需求。
+
+联合测试多个实例，包括受支持的隐藏图标状态和服务端渲染。单个图标可能看起来正确，但重复的 ID 会破坏页面上其他实例。

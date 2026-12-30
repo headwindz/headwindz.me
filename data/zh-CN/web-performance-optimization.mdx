@@ -1,0 +1,309 @@
+---
+title: 'JavaScript 打包优化：Tree shaking、代码拆分与懒加载'
+summary: '一次 Webpack 实验把首屏 JavaScript 的 gzip 压缩体积从 74.9 KiB 降到 1.4 KiB。看看首次点击要付出什么代价，以及如何决定哪些代码应该删除、共享或延后加载。'
+---
+
+想象一个带有**预览数学公式**按钮的文本编辑器。大多数人打开编辑器是为了输入文字。是否每个人都必须在开始写作前下载数学渲染器？
+
+我构建了该按钮的两个版本。将一个导入移至点击处理程序中，将初始 JavaScript 从 74.9 压缩至 1.4 KiB（gzip 格式）。这也使得首次预览变慢。这是否是良好的权衡取决于人们如何使用该编辑器。
+
+# 当你移动一个导入时发生了什么变化？
+
+两个版本都使用 [KaTeX](https://katex.org/docs/api) 将表达式 `x^2` 转换为 HTML。测试页面包含一个按钮、一个空的 `<output>` 元素以及位于 body 末尾的脚本。
+
+在第一个版本中，浏览器随页面加载 KaTeX。只有渲染表达式的调用等待点击事件。
+
+```js
+import katex from 'katex'
+
+document.querySelector('button').onclick = async () => {
+  document.querySelector('output').innerHTML = katex.renderToString('x^2')
+}
+```
+
+在第二个版本中，点击触发导入。Webpack 在构建时间看到字面路径并生成单独的 chunk。当处理程序运行时，它等待该 chunk 加载且模块完成评估。
+
+```js
+document.querySelector('button').onclick = async () => {
+  const { default: katex } = await import('katex')
+  document.querySelector('output').innerHTML = katex.renderToString('x^2')
+}
+```
+
+## 尝试两个构建版本
+
+打开 [静态导入演示](/bundle-optimization/static/index.html) 或 [动态导入演示](/bundle-optimization/dynamic/index.html)。在 DevTools 中按 JS 过滤 Network，并禁用缓存后重新加载。点击**预览数学公式**两次。动态版本在首次点击时请求第二个脚本。第二次点击重用已加载的模块。
+
+## 复现测量数据
+
+从仓库根目录运行以下命令，需使用 Node.js 22 或更新版本、pnpm 以及安装的 Microsoft Edge。对于 Google Chrome，请在基准命令中设置 `BROWSER_CHANNEL=chrome`。
+
+```bash
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm benchmark:bundles
+```
+
+[构建脚本](https://github.com/headwindz/headwindz.me/blob/main/demos/bundle-optimization/build.mjs) 分别编译两个入口点。[基准测试脚本](https://github.com/headwindz/headwindz.me/blob/main/demos/bundle-optimization/benchmark.mjs) 检查脚本请求和渲染的公式，然后以 JSON 格式打印环境、中位数和单个样本。
+
+## 我测量的数据
+
+我使用 Webpack 5.102.1 在生产模式下分别构建每个入口点，并使用 KaTeX 0.16.22。我使用 Node 的 `gzipSync` 分别压缩每个生成的 JavaScript 文件。以下尺寸排除了 HTML、CSS 和字体。
+
+| JavaScript (gzip)  | 静态导入 | 动态导入 |
+| ------------------ | -------: | -------: |
+| 初始加载           | 74.9 KiB |  1.4 KiB |
+| 首次预览的额外代码 |    0 KiB | 75.1 KiB |
+| 预览后的总量       | 74.9 KiB | 76.5 KiB |
+
+懒加载版本向使用 Preview 的用户发送了稍多**的**JavaScript。它需要代码来定位并加载额外的 chunk。从未打开 Preview 的用户可节省约 73.5 KiB。
+
+我使用 Node.js 26.14.0 和 Apple silicon 上的 headless Edge 159 测试了本地文件。我运行了七轮，交替执行哪个构建先运行并为每个样本打开新的浏览器上下文。这些是 [记录运行](https://github.com/headwindz/headwindz.me/blob/main/demos/bundle-optimization/results.json) 中的中位数。计时因机器和浏览器而异。
+
+| 测量项                          | 静态导入 | 动态导入 |
+| ------------------------------- | -------: | -------: |
+| 通过页面加载的脚本执行          |  1.12 ms |  0.41 ms |
+| 通过 DOM 更新的首次预览处理程序 |   1.4 ms |   8.2 ms |
+
+在第一个行中，我在加载事件后从 DevTools Protocol 读取了 `ScriptDuration`。对于第二个，我用 `performance.now()` 计时第一次对处理器的调用，直到其 promise 解析。我检查输出是否包含 KaTeX markup。
+
+这些计时排除了网络延迟，并在测量绘制结果之前停止。在连接缓慢的手机上，额外的请求可能主导等待时间。对于一个立即显示数学计算的计算器，我会保留静态导入。对于偶尔预览的情况，我会在代表性手机上测试懒加载。
+
+# 查找慢交互背后的代码
+
+在更改导入之前，选择一个用户动作并决定何时完成它。对于编辑器，我关心的是我可以开始打字的时间以及我可以看到完成预览的时间。一个加载指示器可以立即出现，而结果仍需数秒。
+
+## 从真实用户数据入手
+
+[Core Web Vitals](https://web.dev/articles/vitals) 描述了访问的三个方面。在 75th percentile 处评估每个指标，分别针对移动设备和桌面端。
+
+| Metric                  |     Good | Needs improvement |     Poor |
+| ----------------------- | -------: | ----------------: | -------: |
+| 最大内容绘制（LCP）     |  ≤ 2.5 s |      > 2.5 to 4 s |    > 4 s |
+| 交互到下一次绘制（INP） | ≤ 200 ms |   > 200 to 500 ms | > 500 ms |
+| 累积布局偏移（CLS）     |    ≤ 0.1 |     > 0.1 to 0.25 |   > 0.25 |
+
+- **LCP** 跟踪视口中最大的合格图像或文本块渲染的时间。如果 JavaScript 创建了英雄图像，浏览器可能会较晚发现其 URL。在拆分应用程序包之前，检查图像请求的开始时间。
+- **INP** 衡量访问期间交互的响应性。即使键处理器本身只花费很少时间，长时间的启动任务也可能延迟按键。
+- **CLS** 衡量布局中的意外偏移。如果一个懒组件出现时将编辑器向下推，则在初始布局中为其预留空间。
+
+[PageSpeed Insights](https://pagespeed.web.dev/) 在可用访问足够多时显示 Chrome User Experience Report (CrUX) 数据。检查数据是否覆盖特定 URL 或整个源。对于按路由或交互的分解，使用 [web-vitals](https://github.com/GoogleChrome/web-vitals) 及其归因构建收集真实用户测量值。
+
+单独跟踪到可用预览的时间。INP 可以捕获显示旋转加载器而 KaTeX 请求仍在传输中的绘制。
+
+## 在 Chrome DevTools 中重现延迟
+
+1. **记录基线。** 使用生产构建。用一致的设置运行 Lighthouse 多次。First Contentful Paint (FCP) 标记首次绘制内容的时间。Total Blocking Time (TBT) 汇总测量窗口期间超过 50 ms 的长主线程任务部分。一个 120 ms 的任务贡献 70 ms。TBT 有助于调查启动工作，而字段 INP 告诉你真实交互的表现如何。
+2. **检查网络。** 为冷启动禁用缓存，按 JS 过滤，然后触发预览。比较传输大小和解码大小。使用 Initiator 列查找请求每个文件的来源。启用缓存后重复此操作，以查看返回访客下载的内容。
+3. **在 Performance 中记录交互。** 观察点击前后的主线程。展开长任务并使用 Bottom-up 查找昂贵函数。宽幅的 Evaluate Script 事件可能包含顶层初始化。在归咎于解析器之前，单独检查编译事件。
+4. **检查覆盖率。** 记录初始加载，然后打开预览重复操作。仅在第二次录制中运行的代码是延迟执行的候选项。在删除任何内容之前，测试其他路由和输入。
+
+Network 中的蓝色 DOMContentLoaded 标记告诉你事件何时触发。其左侧的请求可能已独立完成。带有 `defer` 的经典外部脚本允许 HTML 解析继续，但 [DOMContentLoaded 仍需等待其执行](https://developer.mozilla.org/en-US/docs/Web/API/Document/DOMContentLoaded_event)。切换到 `async` 可能会改变执行顺序并破坏依赖关系。
+
+## 检查生产包
+
+一旦知道哪个文件消耗时间，使用 [webpack-bundle-analyzer](https://github.com/webpack-contrib/webpack-bundle-analyzer) 查看它包含哪些模块。
+
+```bash
+npm install --save-dev webpack-bundle-analyzer
+```
+
+将插件添加到您现有的 Webpack 配置中，以进行分析构建。
+
+```js
+const { BundleAnalyzerPlugin } = require('webpack-bundle-analyzer')
+
+module.exports = {
+  plugins: [new BundleAnalyzerPlugin()],
+}
+```
+
+查找重复的包版本、意外的本地化数据以及初始块中的可选功能。树状图可以显示 KaTeX 占据文件的大部分。Performance trace 告诉您执行它是否延迟了输入。固定的文件大小阈值无法回答这个问题。
+
+# Tree shaking
+
+编辑器最终需要数学渲染器。至于它从未使用的代码呢？
+
+假设一个工具模块导出两个函数。
+
+```js
+// math.js
+export function add(a, b) {
+  return a + b
+}
+
+export function subtract(a, b) {
+  return a - b
+}
+```
+
+```js
+// editor.js
+import { add } from './math.js'
+
+console.log(add(2, 3))
+```
+
+静态 ES 模块导入为 Webpack 提供了从 `editor.js` 到 `add` 的绑定追踪方式。它可以标记 `subtract` 为未使用，生产级压缩器可以将其移除。这是 **tree shaking**。像 `math[operation](a, b)` 这样的动态查找使得决策变得困难，因为任何一个函数都可能被调用。
+
+Bundlers 也可以分析一些 CommonJS 模式。当您有选择时，通过编译管道保留 ES 模块并检查最终输出。命名导出使独立使用显式化。调用者动态检查的对象或类可能必须保留其所有属性。
+
+## sideEffects 实际控制什么
+
+考虑一个在导入时注册键盘快捷方式的模块。
+
+```js
+import './register-shortcuts.js'
+```
+
+没有导出被使用，但移除该模块会破坏快捷方式。Webpack 的 `usedExports` 跟踪消费者使用了哪些导出。包的 `sideEffects` 声明帮助 Webpack 决定何时可以跳过整个模块及其依赖项。
+
+例如，一个仅具有样式导入和快捷键注册等导入时副作用的包可以声明以下路径（假设这些路径匹配已发布的文件）。
+
+```json
+{
+  "sideEffects": ["**/*.css", "./dist/register-shortcuts.js"]
+}
+```
+
+仅在每个模块在导出未被使用时均可安全跳过时才使用 `"sideEffects": false`。请检查生产构建，确认样式、polyfill 和注册逻辑都没有丢失。开发构建可能会掩盖错误的声明。[Webpack 的Tree Shaking指南](https://webpack.js.org/guides/tree-shaking/) 详细说明了这些决策是如何传播的。
+
+## 什么时候需要关注 barrel 文件
+
+barrel file 为调用方提供了一个导入相关组件的唯一位置。
+
+```js
+// components/index.js
+export { Button } from './Button'
+export { Modal } from './Modal'
+```
+
+如果页面仅导入 `Button`，Webpack 可以跟随该重新导出并丢弃无副作用的 `Modal`。如果 `Modal` 在导入时注册全局动画，Webpack 可能需要保留该注册信息，即使没有人渲染模态框。其他未使用的导出仍然可以消失。
+
+将生产输出与直接从 `./components/Button` 导入的结果进行比较。如果这移除了大型依赖项，请在更改每个调用方之前追溯导入时的工作。对于第三方包，请坚持使用包公开的路径。
+
+较旧的 Babel 项目有时会使用 `babel-plugin-import` 将命名导入重写为单个组件路径。这需要兼容的包布局。[Ant Design 的 v5 迁移指南](https://5x.ant.design/docs/react/migration-v5/) 明确建议移除该插件。在添加转换之前，请检查库当前的打包方式。
+
+# 代码分割与缓存
+
+Tree Shaking可以移除未使用的函数。它无法移除 KaTeX（当编辑器调用它时）。**Code splitting** 为该代码创建单独的文件，而 **lazy loading** 让应用程序决定何时请求它。
+
+<div className="max-sm:[&_[role=img]]:min-w-0! max-sm:[&_button+span]:right-0 max-sm:[&_button+span]:left-auto max-sm:[&_button+span]:translate-x-0">
+  <Mermaid
+    chart={`
+flowchart TD
+  entry[Load editor chunk] --> ready[Editor ready]
+  ready -->|First preview click| request[Request KaTeX chunk]
+  request --> evaluate[Evaluate KaTeX]
+  evaluate --> render[Render expression]
+`}
+  />
+</div>
+
+Webpack 可以使用其默认设置从 `import()` 创建异步 chunk。[SplitChunksPlugin](https://webpack.js.org/plugins/split-chunks-plugin/) 然后可以从符合条件的 chunk 中提取共享依赖项。例如，预览面板和公式编辑器可能都需要 KaTeX。一个共享 chunk 可以让第二个功能复用第一个加载的副本。
+
+对于独立的 Webpack 应用程序，这是测试初始 chunk 和异步 chunk 之间共享的起点。
+
+```js
+// webpack.config.js
+module.exports = {
+  output: {
+    filename: '[name].[contenthash].js',
+    chunkFilename: '[name].[contenthash].js',
+  },
+  optimization: {
+    splitChunks: { chunks: 'all' },
+  },
+}
+```
+
+Webpack 仍然考虑模块大小、重用和请求限制。强制将每个依赖项放入名为 `vendors` 的 chunk 中可能会将可选渲染器与启动时必需的框架放在同一个文件中。在更改缓存组后，请检查初始请求。Next.js 等框架已经提供了自己的 chunking rules。
+
+对于内容哈希的资产，服务器可以发送 `Cache-Control: public, max-age=31536000, immutable`。为 HTML 设置单独的重新验证策略，以便访客发现新的文件名。测试第二次部署时进行小的应用编辑。哪些块改变了 URL？哪些来自缓存？浏览器可以驱逐缓存文件，旧标签页仍可能请求上一个部署的懒加载块。
+
+# 优化首次点击体验
+
+最小预览示例假设导入成功。在真实编辑器中，向用户提供反馈，处理下载失败并避免启动重复工作。
+
+```js
+const button = document.querySelector('button')
+const output = document.querySelector('output')
+
+button.onclick = async () => {
+  button.disabled = true
+  output.textContent = 'Loading preview…'
+
+  try {
+    const { default: katex } = await import('katex')
+    katex.render('x^2', output)
+  } catch {
+    output.textContent = 'Preview unavailable. Try again or reload the page.'
+  } finally {
+    button.disabled = false
+  }
+}
+```
+
+对于真实预览，包含 [KaTeX 样式表和字体](https://katex.org/docs/browser) 并测量其请求。如果用户在块到达后仍看到延迟，请分析渲染调用的性能。移动导入会改变工作开始的时间。昂贵的同步计算仍然可能阻塞输入。工作线程可以处理 CPU 密集型计算，而主线程更新 DOM。
+
+## 预取和预加载
+
+如果人们频繁在输入公式后打开预览，您可能希望提前获取渲染器。Webpack 可以为 loader 函数内的导入发出预取提示。
+
+```js
+function loadMathRenderer() {
+  return import(/* webpackPrefetch: true */ 'katex')
+}
+```
+
+在点击处理程序中改用 `await loadMathRenderer()` 代替直接导入。Webpack 可以在父块加载后发出该提示。浏览器可能在点击前就获取文件。调用该函数启动实际导入，因此在顶层调用它会破坏延迟效果。
+
+`webpackPreload` 提示针对当前导航期间所需的依赖项，可以与其父块并行启动获取。这可能与页面的关键资源竞争。在保留提示之前，检查 LCP 图像和字体的瀑布流。[Webpack 文档记录了两种加载模式](https://webpack.js.org/guides/code-splitting/#prefetchingpreloading-modules)。
+
+## React 中的懒组件
+
+React 的 `lazy` 在 React 首次尝试渲染该组件时调用加载器。将条件放在组件周围，以便打开面板时触发导入。下面的模块必须提供默认组件导出。
+
+```jsx
+import { lazy, Suspense, useState } from 'react'
+
+const MathPreview = lazy(() => import('./MathPreview'))
+
+export default function Editor() {
+  const [open, setOpen] = useState(false)
+
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Preview math</button>
+      {open && (
+        <Suspense fallback={<p>Loading preview…</p>}>
+          <MathPreview />
+        </Suspense>
+      )}
+    </>
+  )
+}
+```
+
+将编辑器保持在 Suspense 边界之外，以保持其可用性。错误边界可以处理被拒绝的导入。相同的模式也适用于路由组件，尽管路由器可能已经拆分或预取路由。在添加第二层加载逻辑之前，检查浏览器实际获取了什么。
+
+# 最佳实践
+
+- **为每个路由设置预算。** 记录典型访问的压缩 JavaScript 大小和主线程时间。在 CI 中标记增加量，以便在合并前检查哪些依赖项发生了变化。
+- **检查 Tree Shaking 后仍保留的代码。** 当你为单个函数添加一个库时，请检查生产构建包。如果无关模块随之而来，请检查该包的导出和导入时的副作用。
+- **在用户操作处拆分。** 从一个人们可以跳过的功能开始，例如导出 PDF。检查另一个静态导入是否已经将相同的依赖拉入初始构建包。
+- **查找请求链。** 如果打开 Preview 下载了一个面板，然后该面板开始下载 KaTeX，用户将等待两个按顺序的请求。当两者都必需时，一起启动这两个导入并测量差异。
+- **使用已打开的旧标签页测试部署。** 加载编辑器，部署新构建，然后在原始标签页中打开 Preview。如果旧的 chunk URL 返回 404，请确保保留之前的资产足够长的时间以支持活跃会话，或提供一个保留未保存工作的重载选项。
+
+## 验证权衡
+
+对于编辑器，我将从检查 KaTeX 是否通过另一个导入出现在初始构建包开始。然后我将比较同一设备和网络条件下的三次访问。
+
+- **不打开 Preview 进行输入。** 确认渲染器保持离线并检查输入是否更早开始。
+- **立即打开 Preview。** 从点击到可见公式测量时间，包括请求、评估、样式和绘制。
+- **再次打开 Preview。** 检查浏览器是否重用该模块。如果第二次预览仍然缓慢，请调查渲染和布局。
+
+# 结论
+
+将 KaTeX 置于 Preview 按钮之后为仅进行输入的人节省了 73.5 KiB 的压缩 JavaScript。打开 Preview 的人总共多下载了约 1.5 KiB（四舍五入前计算），即使文件在磁盘上，第一次预览也更慢。
+
+我会在数学偶尔出现的编辑器中发布懒加载版本。如果文档已经包含需要显示在屏幕上的公式，我将一得知编辑器知晓该信息时就开始加载 KaTeX。同一应用程序可以做出两种选择，使用文档本身来决定什么属于关键路径。

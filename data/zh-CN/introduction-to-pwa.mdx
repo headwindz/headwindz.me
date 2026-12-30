@@ -1,0 +1,812 @@
+---
+title: '渐进式 Web 应用与 Service Worker'
+summary: '结合动手示例，从基础到生产环境，了解渐进式 Web 应用、Service Worker 生命周期、缓存策略、离线模式和最佳实践。'
+---
+
+# 引言
+
+渐进式 Web 应用（PWA）代表了 Web 开发范式的转变：结合了 Web 的覆盖范围和可访问性，同时提供了原生应用程序的用户体验。正确实现的 PWA 可以安装到主屏幕，在较差的网络条件下可靠运行，即时加载，并提供类应用程序的交互体验。
+
+本指南涵盖构建生产就绪型 PWA 所需的内容：从 Service Worker 基础到高级缓存策略、生命周期管理以及现实世界实施技巧。结束时，您将充分掌握如何利用 Service Worker 创建快速、可靠且引人入胜的 Web 应用程序。
+
+# 什么是 PWA
+
+渐进式 Web 应用（PWA）并非特定的技术或框架。它是一套最佳实践和现代 Web 能力的集合，当这些能力结合使用时，即可交付类应用程序的体验。
+
+**核心原则**：渐进增强。您的应用程序适用于所有用户，无论其浏览器选择如何；但随着可用能力的出现，体验将逐步增强。
+
+## 关键特征
+
+- 渐进式：适用于所有用户，无论浏览器如何
+- 连接无关：在无网络或低质量网络环境下均可运行
+- 安全：通过 HTTPS 提供以防范窃听和篡改
+- 可重新吸引用户：推送通知保持用户参与度
+- 可安装：无需应用商店摩擦即可添加至主屏幕
+
+## 现实世界收益
+
+- 从缓存即时加载
+- 在无网络或不可靠网络环境下运行
+- 无需应用商店下载或更新
+- 流畅、类应用程序的体验
+
+# 核心 PWA 技术
+
+完整的 PWA 实现需要三个关键组件：
+
+## 1. Web 应用清单文件
+
+这是一个 JSON 文件，定义应用安装后的图标、名称、主题色和启动方式。浏览器可以据此显示“添加到主屏幕”（`Add to Home Screen`）提示，并按清单指定的方式展示启动后的应用。
+
+```json
+{
+  "name": "My Progressive Web App",
+  "short_name": "MyApp",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#000000",
+  "description": "A progressive web app example",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
+```
+
+在 HTML 中链接它：
+
+```html
+<link rel="manifest" href="/manifest.json" />
+```
+
+### 关键清单属性解析如下：
+
+**`name` 与 `short_name`：**
+
+- `name`：安装提示中显示的全名
+- `short_name`：主屏幕图标下方显示的名称（最多 12 个字符）
+
+**`display` 模式：**
+
+- `standalone`：看起来像原生应用程序（无浏览器 UI）
+- `fullscreen`：全屏模式（适用于游戏、沉浸式应用）
+- `minimal-ui`：带有最少导航控件的独立模式
+- `browser`：在常规浏览器标签页中打开
+
+**`start_url`:**
+
+- 应用程序启动时加载的 URL
+- 添加查询参数以跟踪 PWA 启动的分析数据
+- 必须在作用域内
+
+**`scope`:**
+
+- 定义您的应用程序的 URL 空间
+- 作用域外的 URL 将在浏览器中打开
+- 默认为清单所在的目录
+
+**`theme_color`:**
+
+- 自定义操作系统主题元素（状态栏、工具栏）
+- 应匹配您应用的主色调
+
+## 2. Service Worker
+
+一个在后台运行的 JavaScript 工作进程，独立于您的网页。它充当可编程的网络代理，实现：
+
+- 离线功能
+- 后台同步
+- 推送通知
+- 高级缓存策略
+
+更多细节将在后续章节中介绍。
+
+## 3. HTTPS 要求
+
+工作进程在生产环境中需要 HTTPS（开发和测试环境中的 `localhost` 和 `127.0.0.1` 除外）。这是安全的关键，因为工作进程拥有强大的能力，若通过不安全连接提供可能被利用。HTTPS 确保：
+
+- 安全通信
+- 防范中间人攻击
+- 可信的推送通知
+- 大多数现代 Web API 所必需
+
+# 工作进程基础
+
+工作进程基于 `Web Worker` API 构建，这是一个独立于 JavaScript 主线程的独立线程。这意味着资源密集型操作不会阻塞 UI 线程。
+
+## 工作进程的关键约束
+
+理解这些约束对于正确实现至关重要：
+
+**1. 无法直接访问 DOM：**
+
+- 工作进程在 worker context 中运行
+- 没有 `window`、`document` 或 DOM API
+- 通过 `postMessage` 与页面通信
+
+**2. 生产环境仅支持 HTTPS：**
+
+- 出于安全考虑是必需的。工作进程拥有强大的能力
+- 开发和测试环境中的 `localhost` 和 `127.0.0.1` 除外
+- 某些托管服务提供免费 HTTPS（Netlify、Vercel、GitHub Pages）
+
+**3. 按作用域控制页面：**
+
+- 工作进程的 scope 由其文件位置决定
+- 位于 `/app/sw.js` 的工作进程只能控制 `/app/` 下的页面
+- 放置在根目录（`/sw.js`）可控制整个网站
+- 可通过注册选项缩小范围，但不能超出文件位置扩大范围
+
+## 注册工作进程
+
+在您的主 HTML 或应用入口点：
+
+```html
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', async () => {
+      try {
+        const registration = await navigator.serviceWorker.register('/serviceWorker.js', {
+          scope: '/',
+        })
+        console.log('Service worker registered:', registration.scope)
+      } catch (error) {
+        console.error('Service worker registration failed:', error)
+      }
+    })
+  }
+</script>
+```
+
+**重要说明：**
+
+- 在 `load` 事件上注册以避免与初始页面加载竞争
+- `scope` 选项定义了工作进程控制的 URL
+- 注册返回一个 `ServiceWorkerRegistration` 对象
+
+# Service Worker 生命周期
+
+理解生命周期对于正确的 PWA 实现至关重要。Service Worker 经历几个阶段：
+
+- Register（注册）：当页面注册 Service Worker 脚本时
+- Installing（安装中）：当浏览器正在安装 Service Worker 时
+- Installed (waiting)（已安装，等待中）：安装完成后，如果旧版本仍活跃，新工作者将等待。如果您关闭所有由旧工作者控制的标签页或调用 `skipWaiting()`，新工作者将立即激活。
+- Activating（激活中）：当新工作者变为活跃并开始控制页面时。您可以调用 `self.clients.claim()` 立即控制所有页面。如果不这样做，页面必须重新加载才能由新工作者控制。
+- Activated（已激活）：Service Worker 现在处于控制状态并将处理 fetch 事件。它准备好拦截网络请求、管理缓存和执行后台任务。
+- Redundant（冗余）：如果在旧版本活跃时检测到新的 Service Worker，新版本将被安装但将等待直到旧版本不再控制任何客户端后才激活。这确保了平滑过渡而不会破坏用户体验。
+
+<SketchDiagram
+  src="/static/images/pwa/service-worker-lifecycle.svg"
+  alt="Service worker lifecycle showing installing, installed and waiting, activating, activated, and redundant; registration slots and the effects of waitUntil, skipWaiting, and clients.claim."
+  width={1000}
+  height={1530}
+/>
+_根据 [delapuente/service-workers-101](https://github.com/delapuente/service-workers-101) 重绘，
+生命周期的细节参考了 [Service Workers 规范](https://www.w3.org/TR/service-workers/)。_
+
+## 生命周期各阶段
+
+### 1. 安装中（Installing）
+
+首次注册 Service Worker 或检测到新版本时触发。
+
+```js
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    // Open cache and pre-cache critical resources
+    caches
+      .open('app-v1')
+      .then((cache) => {
+        // Pre-cache critical resources
+        return cache.addAll(['/', '/index.html', '/styles.css', '/app.js'])
+      })
+      .then(() => {
+        // Skip waiting to activate new worker immediately
+        self.skipWaiting()
+      })
+  )
+})
+```
+
+**要点：**
+
+- 安装期间通常使用 `caches` API 存储资源。详见 [MDN Cache API](https://developer.mozilla.org/en-US/docs/Web/API/Cache)
+- `event.waitUntil()` 将安装事件的生命周期延长到 Promise 完成
+- 在安装阶段缓存关键资源
+- `skipWaiting()` 可以让新的 Worker 跳过等待，直接进入激活阶段，使用时要谨慎
+
+### 2. 已安装，等待中（Installed / waiting）
+
+安装成功后，如果旧版 Service Worker 仍在运行，新版本就会等待。
+
+**为什么需要等待？**
+
+- 保证一致性，让旧页面继续由旧版 Worker 控制
+- 避免不同版本之间发生冲突
+- 由旧版 Worker 控制的页面全部关闭后，新版 Worker 才会激活
+
+**跳过等待：**
+
+```js
+// In service worker
+self.skipWaiting()
+
+// Or from page
+registration.waiting.postMessage({ type: 'SKIP_WAITING' })
+```
+
+### 3. 激活中（Activating）
+
+Service Worker 开始激活时触发。它可以立即激活，也可以等旧版 Worker 释放控制权后再激活。
+
+```js
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    // Clean up old caches
+    caches
+      .keys()
+      .then((cacheNames) => {
+        return Promise.all(
+          cacheNames.filter((name) => name !== 'app-v1').map((name) => caches.delete(name))
+        )
+      })
+      .then(() => {
+        // Take control of all pages immediately
+        self.clients.claim()
+      })
+  )
+})
+```
+
+**要点：**
+
+- 在这个阶段清理旧缓存
+- `clients.claim()` 可以立即接管作用域内的所有页面
+- 不调用 `claim()` 时，页面需要重新加载才会受控
+
+### 4. 已激活（Activated）
+
+Service Worker 已接管页面，开始处理 fetch 事件。
+
+# 生命周期之外的其他重要 Service Worker 事件
+
+## `fetch` 事件
+
+受控页面发出的每个网络请求都会触发。这是 Service Worker 功能的核心。
+
+```js
+self.addEventListener('fetch', (event) => {
+  const { request } = event
+
+  event.respondWith(
+    caches.match(request).then((cachedResponse) => {
+      // Return cached response if found
+      if (cachedResponse) {
+        return cachedResponse
+      }
+
+      return fetch(request).then((networkResponse) => {
+        // Cache successful responses
+        if (networkResponse.status === 200) {
+          const responseClone = networkResponse.clone()
+          caches.open('app-v1').then((cache) => {
+            cache.put(request, responseClone)
+          })
+        }
+        return networkResponse
+      })
+    })
+  )
+})
+```
+
+**常见用例：**
+
+- 实现缓存策略
+- 离线降级方案
+- 请求操作
+- 响应转换
+
+## `push` 事件
+
+当从服务器收到推送通知时触发。
+
+```js
+self.addEventListener('push', (event) => {
+  const data = event.data?.json() ?? {}
+  const title = data.title || 'New notification'
+  const options = {
+    body: data.body || 'You have a new message',
+    icon: '/icon-192.png',
+    badge: '/badge-72.png',
+    data: data,
+  }
+
+  event.waitUntil(self.registration.showNotification(title, options))
+})
+```
+
+**常见用例：**
+
+- 显示推送通知
+- 在后台更新缓存数据
+- 徽章计数更新
+
+## `message` 事件
+
+当 `page` 向 Service Worker 发送消息时触发。
+
+```js
+// In service worker
+self.addEventListener('message', (event) => {
+  if (event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting()
+  }
+
+  if (event.data.type === 'CLEAR_CACHE') {
+    event.waitUntil(
+      caches.keys().then((names) => {
+        return Promise.all(names.map((name) => caches.delete(name)))
+      })
+    )
+  }
+})
+
+// From page
+navigator.serviceWorker.controller.postMessage({
+  type: 'SKIP_WAITING',
+})
+```
+
+**常见用例：**
+
+- 触发 Service Worker 更新
+- 程序化清除缓存
+- 发送配置数据
+
+# 缓存策略
+
+不同资源需要不同的缓存方法。以下是主要模式：
+
+## 1. 先缓存（缓存失败后转为网络）
+
+**最适合**：很少变化的静态资源（CSS、JS、图像、字体）
+
+```js
+self.addEventListener('fetch', (event) => {
+  event.respondWith(
+    caches.match(event.request).then((cachedResponse) => {
+      return cachedResponse || fetch(event.request)
+    })
+  )
+})
+```
+
+**流程：**
+
+1. 首先检查缓存
+2. 如果找到则返回缓存响应
+3. 如果缓存未命中则从网络获取
+
+## 2. 先网络（网络失败后转为缓存）
+
+**最适合**：API 调用、频繁更新的内容
+
+```js
+self.addEventListener('fetch', (event) => {
+  event.respondWith(
+    // Try network first
+    fetch(event.request)
+      .then((response) => {
+        // Clone and cache the response
+        const responseClone = response.clone()
+        caches.open('app-v1').then((cache) => {
+          cache.put(event.request, responseClone)
+        })
+        return response
+      })
+      .catch(() => {
+        // Network failed, try cache
+        return caches.match(event.request)
+      })
+  )
+})
+```
+
+**流程：**
+
+1. 首先尝试网络
+2. 缓存成功的响应
+3. 如果网络失败则降级到缓存
+
+## 3. 过期但重新验证（SWR）
+
+**最适合**：可以稍显过期的内容（社交媒体动态、新闻）
+
+```js
+self.addEventListener('fetch', (event) => {
+  event.respondWith(
+    caches.open('app-v1').then((cache) => {
+      return cache.match(event.request).then((cachedResponse) => {
+        const fetchPromise = fetch(event.request).then((networkResponse) => {
+          cache.put(event.request, networkResponse.clone())
+          return networkResponse
+        })
+        // Return cached immediately, update in background
+        return cachedResponse || fetchPromise
+      })
+    })
+  )
+})
+```
+
+**流程：**
+
+1. 立即返回缓存版本
+2. 在后台从网络获取
+3. 为下一次请求更新缓存
+
+## 4. 仅网络
+
+**最佳适用场景**：实时数据、POST 请求、分析
+
+```js
+self.addEventListener('fetch', (event) => {
+  if (event.request.method === 'POST') {
+    event.respondWith(fetch(event.request))
+  }
+})
+```
+
+## 5. 仅缓存
+
+**最佳适用场景**：预缓存的离线页面，极少使用
+
+```js
+self.addEventListener('fetch', (event) => {
+  event.respondWith(caches.match(event.request))
+})
+```
+
+## 选择合适的策略
+
+| 资源类型     | 推荐策略       | 原因               |
+| ------------ | -------------- | ------------------ |
+| 应用壳       | 优先缓存       | 关键且极少变更     |
+| CSS/JS 包    | 优先缓存       | 带版本号的、不可变 |
+| 图片/字体    | 优先缓存       | 大文件，极少变更   |
+| API 数据     | 优先网络       | 需要最新数据       |
+| 用户生成内容 | 过期但重新验证 | 平衡新鲜度与速度   |
+| 分析         | 仅网络         | 实时数据，非关键   |
+| 离线回退     | 仅缓存         | 无需更新           |
+
+# 串联知识点：分步演示示例
+
+本演示整合了上述涵盖的核心概念：注册、生命周期、缓存和离线功能。
+
+## 文件结构
+
+在 `demos/pwa-service-worker/` 中创建此最小化设置：
+
+```txt
+demos/pwa/
+├─ index.html
+├─ app.js
+├─ app.css
+├─ serviceWorker.js
+```
+
+## 关键文件
+
+**index.html：**
+
+```html
+<!doctype html>
+<html>
+  <head>
+    <title>PWA Demo</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <h1>PWA Service Worker Demo</h1>
+    <button id="test-fetch">Test Fetch</button>
+    <pre id="container"></pre>
+    <script src="app.js"></script>
+  </body>
+</html>
+```
+
+**app.js**（来自前文的 Service Worker 注册）：
+
+```js
+const log = (msg) => {
+  const el = document.getElementById('container')
+  el.textContent += `[${new Date().toLocaleTimeString()}] ${msg}\n`
+}
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', async () => {
+    try {
+      const reg = await navigator.serviceWorker.register('serviceWorker.js', { scope: './' })
+      log(`✓ Registered. Scope: ${reg.scope}`)
+    } catch (err) {
+      log(`✗ Failed: ${err.message}`)
+    }
+  })
+}
+
+document.getElementById('test-fetch').addEventListener('click', () => {
+  fetch('https://jsonplaceholder.typicode.com/todos/1')
+    .then((res) => res.json())
+    .then((data) => log(`Fetched data: ${JSON.stringify(data)}`))
+    .catch((err) => log(`Fetch error: ${err.message}`))
+})
+```
+
+**app.css**（简单的样式以保持界面可读性）：
+
+```css
+body {
+  max-width: 640px;
+  margin: 40px auto;
+  padding: 0 16px;
+}
+
+#container {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  min-height: 120px;
+  white-space: pre-wrap;
+}
+```
+
+**serviceWorker.js**（整合了前几节的概念）：
+
+下面的 Service Worker 结合了已解释的 install（预缓存）、activate（清理）和 fetch（缓存优先）模式：
+
+```js
+const CACHE = 'app-v1'
+const ASSETS = ['./index.html', './app.js', './app.css']
+
+// Install: pre-cache critical assets (pattern from "Installing" section)
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => {
+        console.log('[SW] Pre-caching assets')
+        return cache.addAll(ASSETS)
+      })
+      .then(() => {
+        console.log('[SW] Skip waiting')
+        self.skipWaiting()
+      })
+  )
+})
+
+// Activate: clean up old caches (pattern from "Activating" section)
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((names) => Promise.all(names.filter((n) => n !== CACHE).map((n) => caches.delete(n))))
+  )
+  self.clients.claim()
+})
+
+// Fetch: cache-first strategy (pattern from "Cache first" section)
+self.addEventListener('fetch', (event) => {
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      if (cached) return cached
+
+      return fetch(event.request).then((response) => {
+        // Cache successful responses - clone BEFORE using the response
+        if (response.status === 200) {
+          const responseClone = response.clone()
+          caches.open(CACHE).then((cache) => cache.put(event.request, responseClone))
+        }
+        return response
+      })
+    })
+  )
+})
+```
+
+## 运行并测试
+
+将上述文件保存到一个目录中，然后在本地托管该目录：
+
+```bash
+http-server -p 8080
+# Open http://localhost:8080
+```
+
+**测试：**
+
+- 打开 `DevTools` → `Application` → `Service Workers`：应显示 `serviceWorker.js` 已注册且处于活动状态
+- 打开 `Application` → `Cache`：应看到 `app-v1` 及其缓存的资产
+- 点击"Test Fetch"：应记录网络请求
+- 在 DevTools 中启用 `Network` → `Offline`：模拟离线模式
+- 再次点击"Test Fetch"：应显示离线消息 -> 由于采用缓存优先策略，`fetch` 仍可正常工作
+- 在离线状态下刷新页面：缓存的页面仍能加载
+
+# 常见陷阱
+
+## 调试困难
+
+**问题：** 难以调试 Service Worker 行为。
+
+**解决方案：**
+
+**1. 使用 Chrome DevTools：**
+
+- `Application` → `Service Workers` → 检查、调试或注销
+- 在开发期间检查 `Update on reload`
+- 使用 `Bypass for network` 在不启用 Service Worker 的情况下进行测试
+
+**2. 添加全面的日志记录：**
+
+```js
+const DEBUG = true
+
+function log(...args) {
+  if (DEBUG) {
+    console.log('[SW]', ...args)
+  }
+}
+
+self.addEventListener('fetch', (event) => {
+  log('Fetch:', event.request.url)
+  log('Mode:', event.request.mode)
+  log('Method:', event.request.method)
+})
+```
+
+## HTTPS 要求阻止开发测试
+
+**问题：** 无法在没有 HTTPS 的情况下在移动设备上测试。
+
+**解决方案：**
+
+- 使用 `ngrok` 进行临时 HTTPS 隧道
+- 使用 `localhost`（免除 HTTPS 要求）
+- 使用设备同步的 Chrome DevTools 远程调试
+- 部署到免费的 HTTPS 托管服务（Netlify、Vercel、GitHub Pages）
+
+# 现实世界的 PWA
+
+建议使用生产就绪的解决方案，如 Workbox 或框架集成，以简化开发。这些工具处理缓存模式、边缘情况和优化，让您专注于您应用的独特功能。
+
+## Workbox
+
+Workbox（由 `Google`）是最流行的 PWA 工具包。它提供预构建的 Service Worker 配方并减少样板代码。我们涵盖的所有缓存策略都可以通过 Workbox 的高级 API 实现。
+
+**Webpack 集成：**
+
+```js
+// webpack.config.js
+const { InjectManifest } = require('workbox-webpack-plugin')
+
+module.exports = {
+  plugins: [
+    new InjectManifest({
+      swSrc: './src/service-worker.js',
+      swDest: 'service-worker.js',
+      exclude: [/\.map$/, /manifest$/, /\.htaccess$/],
+    }),
+  ],
+}
+```
+
+**在您的 Service Worker 中：**
+
+```js
+// service-worker.js
+// More elegant than manual caching
+import { precacheAndRoute } from 'workbox-precaching'
+import { registerRoute } from 'workbox-routing'
+import { CacheFirst, NetworkFirst, StaleWhileRevalidate } from 'workbox-strategies'
+import { ExpirationPlugin } from 'workbox-expiration'
+
+// Precache static assets
+// self.__WB_MANIFEST is generated by Workbox at build time
+precacheAndRoute(self.__WB_MANIFEST)
+
+// Cache CSS/JS with cache-first
+registerRoute(
+  ({ request }) => request.destination === 'style' || request.destination === 'script',
+  new CacheFirst({ cacheName: 'static-resources' })
+)
+
+// API calls with network-first
+registerRoute(
+  ({ url }) => url.pathname.startsWith('/api/'),
+  new NetworkFirst({
+    cacheName: 'api-cache',
+    plugins: [new ExpirationPlugin({ maxEntries: 50, maxAgeSeconds: 5 * 60 })],
+  })
+)
+
+// Images with stale-while-revalidate
+registerRoute(
+  ({ request }) => request.destination === 'image',
+  new StaleWhileRevalidate({
+    cacheName: 'images',
+    plugins: [new ExpirationPlugin({ maxEntries: 100, maxAgeSeconds: 7 * 24 * 60 * 60 })],
+  })
+)
+```
+
+**实际实施：** 我使用了 `Workbox` 为 [arco.design 文档](https://arco.design/) 启用生产级 PWA，这是一个拥有大量文档的巨大静态网站。该实现提供了离线文档访问并改进了加载性能。查看 [pull request](https://github.com/arco-design/arco-design/pull/1172) 以了解实施细节。它允许用户在 **静态资源的 CDN 不可用** 或 **用户处于离线状态** 时访问文档，展示了 Service Worker 在现实场景中的强大能力。
+
+## 框架集成
+
+**Next.js：**
+
+```js
+// next.config.js
+const withPWA = require('next-pwa')({
+  dest: 'public',
+  disable: process.env.NODE_ENV === 'development',
+})
+
+module.exports = withPWA({
+  // Your Next.js config
+})
+```
+
+**Vite:**
+
+```bash
+npm install vite-plugin-pwa -D
+```
+
+```js
+// vite.config.js
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import { VitePWA } from 'vite-plugin-pwa'
+
+export default defineConfig({
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      manifest: {
+        name: 'My App',
+        short_name: 'MyApp',
+        // ... manifest config
+      },
+    }),
+  ],
+})
+```
+
+## MSW
+
+[Mock Service Worker (MSW)](https://mswjs.io/) 是一个强大的工具，用于在开发和测试环境中进行 API 模拟。它使用 Service Worker 技术来拦截网络请求并提供自定义响应，使您无需真实后端即可模拟各种场景。这对于测试边缘情况、处理错误状态或在后端就绪前开发功能尤其有用。
+
+# 结论
+
+渐进式 Web 应用代表了 Web 体验与原生应用体验的融合。关键组件协同工作：
+
+- **Web App Manifest** 提供可安装性和类应用外观
+- **Service Workers** 实现离线功能、缓存和后台任务
+- **HTTPS** 确保安全性，且是 Service Worker API 所必需的
+- **Caching strategies** 决定资源如何存储和交付
+- **Lifecycle events** 控制更新和缓存管理
+
+从静态资产采用缓存优先、动态内容采用网络优先开始，可覆盖大多数用例。在此基础上，您可以随着 PWA 的成熟逐步添加推送通知、后台同步以及更复杂的缓存策略。

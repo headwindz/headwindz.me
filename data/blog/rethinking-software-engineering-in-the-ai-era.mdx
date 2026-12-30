@@ -1,0 +1,211 @@
+---
+title: "Rethinking software engineering in the AI era: a frontend engineer's perspective"
+date: '2026-12-28'
+featured: true
+tags: ['ai', 'agents', 'architecture', 'notes']
+summary: 'I no longer write code by hand. At work, I still read every line. Delegating implementation to coding agents has changed how I review designs, test features, and work across the stack.'
+---
+
+I no longer write code by hand. One agent implements the change, another reviews it, and at work I still read every line of the diff.
+
+On personal projects, I rely more heavily on AI review and end-to-end testing. That gives me room to experiment, but sometimes I return to a feature and realize I know exactly how to use it and very little about how it works.
+
+Forgotten syntax is easy to look up. Recovering the reasoning behind a decision you never understood is much harder.
+
+## Where engineering judgment matters
+
+Consider a small request a frontend engineer might get.
+
+> When I go back to the list, remember my filters.
+
+A coding agent can start implementing that request immediately. Where it stores the filters tells you how it interpreted “remember.”
+
+Say the list shows open issues assigned to me. After reading the comments on one issue, pressing Back should restore that list. What happens if you open a link to the same view?
+
+Both `assignee=42` (my user ID in this example) and `assignee=me` return the same issues in my session. In yours, the first still selects my issues. The second could select yours, depending on how the application resolves `me`.
+
+| User intent                          | Storage option                        | What to check                                   |
+| ------------------------------------ | ------------------------------------- | ----------------------------------------------- |
+| Return to the same list with Back    | Filter values in the URL              | Which actions add history entries               |
+| Reopen the last view on this browser | Browser storage scoped to the account | What happens when someone switches accounts     |
+| Resume on another device             | A preference stored on the server     | Whether a shared link overrides that preference |
+
+Saving a preference on the server also means deciding who owns that data, how users can clear it and what happens when a filter disappears.
+
+Frontend work has always involved questions like these. What's changed is how far an implementation can get while the questions are still open.
+
+For this example, the requirements are Back navigation and shareable links. Keeping the applied filters in the URL covers both without introducing saved preferences.
+
+## Code review is my new bottleneck
+
+Several agents can work on independent tasks in parallel. Reviewing their patches still takes me through one code path at a time. Switching from a router change to a database migration means piecing together a different set of assumptions.
+
+Suppose three agents each finish two changes a day. At four reviews a day, my queue grows by two changes every day. After five days, ten are waiting. Two agents would keep me just as busy without building up a backlog.
+
+That assumes equal review time per change. In practice, a single change to browser history can take longer to evaluate than a dozen copy edits.
+
+### The cost of shipping code I don't understand
+
+An agent can implement token refresh and retry failed requests in a single patch. The happy path is easy to follow. An access token expires, the client refreshes it and the request succeeds on retry.
+
+Now suppose ten requests fail at once. Do they share one refresh or each start their own? If the refresh fails, what happens to the requests waiting for it?
+
+That gap between what I've shipped and what I can explain is **comprehension debt**. It gets expensive when the first time anyone traces the failure path is during a production incident.
+
+### How I use AI for independent code review
+
+My [code review skill](https://github.com/headwindz/headwindz-plugin/tree/main/plugins/dev/skills/code-review) delegates review to at least one sub-agent with fresh context. The reviewer starts with the requirements and the diff, without the conversation that led the implementing agent to its design.
+
+For the refresh change, I'd give the reviewer a specific question.
+
+> Trace two requests that fail while a refresh is pending. If the refresh also fails, where does each caller get notified? Show me the test that covers both.
+
+Both agents can still miss the same requirement. That's why my review includes the test assertions. A test that counts refresh calls can pass even if a caller waits forever.
+
+## How I build software today
+
+The amount of planning depends on complexity and risk. A typo fix goes straight to implementation. Shareable filters warrant a spec and a design review. So does a one-line change that alters the meaning of existing bookmarks.
+
+<SketchDiagram
+  src="/static/images/engineering-in-the-ai-era/workflow.svg"
+  alt="A simple task goes straight to implementation. A complex change gets a spec and plan first. Independent review and end-to-end testing feed into my verification before a pull request and CI."
+  width={560}
+  height={594}
+/>
+
+### Turn the request into a spec
+
+The `/dev:spec` skill in [headwindz-plugin](https://github.com/headwindz/headwindz-plugin) turns product requirements into an implementation spec. For the issue list, the acceptance criteria might look like this.
+
+- Applying a filter updates the URL. Opening an issue and going Back restores the filtered results.
+- A link with `assignee=me` resolves to the person who opens it.
+- Clearing all filters produces the unfiltered list. Reloading keeps it clear.
+- Visiting the plain list URL starts with no filters. We won't save a default view.
+
+### Review the plan while it's cheap to change
+
+Plan review starts with how the list reads query parameters and fetches results. Does changing a filter reset pagination?
+
+Suppose the agent proposes a global store for filters. What state would it hold that the URL doesn't already represent?
+
+The Apply button gives us one answer. While the panel is open, the user can change a checkbox without updating the results. Those draft edits belong in the panel. Closing it discards them. Clicking Apply writes them to the URL, which drives the list query. There's no need for a second copy of the applied filters in a global store.
+
+### Delegate implementation and verify the result
+
+The implementation agent can now make the router change and write the corresponding tests in the same patch. Unrelated cleanup can wait.
+
+Independent code review and end-to-end testing can run in parallel.
+
+For the automated test, assign one issue to Alice and another to Bob. Open the same link with `assignee=me` in two isolated browser sessions, one signed in as each user. Assert that Alice sees only her issue and Bob sees only his. Checking that the two pages differ would also pass if they showed different error messages.
+
+Manual testing gives me room to stray from the script. What happens after changing a checkbox, pressing Escape, opening an issue and going Back? Does the panel still match the results? Does the unfiltered list flash on screen before the request finishes?
+
+A reproducible bug goes back to the agent with the steps to trigger it. If the expected behavior is unclear, the spec needs another pass before there's a fix to verify.
+
+### Write a pull request someone can review
+
+When preparing a pull request (PR) with `/dev:commit-push-pr`, the goal is to give the reviewer a starting point without making them reconstruct the entire development process.
+
+- **Intent.** What problem does the change solve?
+- **Design.** Which decisions deserve attention, and why?
+- **Verification.** Link to completed test runs, screenshots or recordings where useful.
+- **Risk.** What could break, and what remains unverified?
+
+An agent can write a convincing description of tests it intended to run. The evidence matters.
+
+## Why I'm moving from frontend to full-stack
+
+Earlier in my career, becoming a better engineer meant getting better at frontend development. Lately, the question on my mind is how much of a feature I can take responsibility for, from the first product discussion through production.
+
+The API used to be a natural place to hand off work. With a coding agent, it's easier to follow a request into an unfamiliar backend, trace how the query is built and propose changes on both sides. A schema change, an endpoint update and the corresponding UI can all fit into one development session.
+
+The language barrier has come down faster than the time it takes to understand the system. Which permissions does the endpoint enforce? How expensive is the query on production data? What happens to clients that still expect the old response?
+
+My frontend background shapes where I start. A spinner that appears every time someone opens a screen might point to a slow query, a series of requests that could run in parallel or a screen that waits for data the user doesn't need yet. Following the request across the stack gives me more options for fixing the delay.
+
+Choosing where to spend that effort takes product knowledge. A few seconds on a screen someone opens once a month might be tolerable. The same delay on every item in a support queue could dominate someone's working day.
+
+Working across the stack also means knowing when to ask for help. Being able to follow a query through an unfamiliar codebase doesn't give me a database specialist's eye for a bad execution plan.
+
+## What it takes to become AI-native
+
+A useful test of an _AI-native_ workflow is what happens the second time an agent tackles a problem. How much of the first conversation does it need to reconstruct?
+
+The [agent harness](/blog/ai-agents-and-harnesses-from-tool-loops-to-reliable-systems) is the environment around the model. In my projects, that includes the structure of the repository, the tools and files available to the agent, and the feedback it gets from tests and code review.
+
+<SketchDiagram
+  src="/static/images/engineering-in-the-ai-era/harness.svg"
+  alt="Repository guidance and tools feed a coding agent. Its patch goes through tests, CI and review. Failures guide revisions, and recurring mistakes become durable checks."
+  width={560}
+  height={460}
+/>
+
+The right place to record a lesson depends on what went wrong. A missing startup command belongs in `AGENTS.md`. Three inconsistent ways to parse the same input call for a shared parser. A bug that keeps coming back deserves a regression test in continuous integration (CI).
+
+Skills help with recurring tasks that still require judgment. The review skill can specify how to establish the scope of a diff and when to bring in another agent. The reviewer still has to work out what could break in this particular change.
+
+### A shared knowledge base for the team
+
+The first thing I want to know before changing a feature is who else is changing it. Searching the repository won't reveal a migration that's still under discussion.
+
+Suppose one team plans to replace a single `ownerId` field with an `owners` array. Another team is building a dashboard that groups records by owner. The dashboard works against today's API, but the migration raises a product question. If a record has two owners, should it count toward both totals?
+
+A shared knowledge base makes that dependency visible during planning. A short migration note can identify the affected endpoints, the proposed contract, who owns the rollout and which business rules are still open. Links to the design discussion, tickets and pull requests let anyone check the latest status.
+
+An agent preparing the dashboard plan can compare the proposed contract with the fields the dashboard reads and flag the mismatch. The team can then settle the counting rule before anyone writes the aggregation query.
+
+Keeping that information current is part of the change. When a pull request changes the contract, update the note alongside it and link to the test that captures the decision.
+
+### Making the codebase easier for agents to navigate
+
+A quick way to find gaps in a codebase is to give an agent a bug report without naming any files. Watch where it looks, which paths it misses and how much context you have to supply.
+
+| Engineering practice    | How it helps an agent investigate a bug                  |
+| ----------------------- | -------------------------------------------------------- |
+| Consistent terminology  | Search for the same terms users and developers use       |
+| Clear module boundaries | Identify which component owns a decision                 |
+| Explicit dependencies   | Trace where data comes from and what can change it       |
+| Predictable file layout | Find the implementation and its tests together           |
+| Focused commits         | Separate a behavior change from unrelated cleanup        |
+| Jira-linked commits     | Find the requirement behind a change across repositories |
+| Executable tests        | Reproduce a failure and verify the fix                   |
+
+Take the token refresh bug. My [`/dev:explore`](https://github.com/headwindz/headwindz-plugin/tree/main/plugins/dev/skills/explore) skill traces the current execution path. If ten requests trigger ten refreshes, the first question is where the client stores the pending refresh. A separate promise inside each request handler can't coordinate them.
+
+Sometimes the code already contains a workaround and the question is whether it's safe to remove. That's where a Jira key at the start of a commit subject helps.
+
+`SCOPE-2341 Prevent duplicate token refreshes for concurrent requests`
+
+Searching for `SCOPE-2341` across repositories can turn up both the client fix and a related API change. My [`/dev:why`](https://github.com/headwindz/headwindz-plugin/tree/main/plugins/dev/skills/why) skill traces the relevant lines back to the original commits, pull requests and linked issues. A review comment might explain which older clients still depend on that workaround.
+
+The same gaps slow down a new teammate. Working with agents makes it easier to notice how often the team relies on someone remembering a detail that never made it into the repository.
+
+## How do I keep growing as an engineer?
+
+This is the part of my new workflow I'm least sure about.
+
+Following AI releases helps me decide what to try next. Reviewing an agent's design proposal tells me more about what I've actually learned.
+
+A polished proposal can feel obvious on a first read. A better test of my understanding is to change one assumption and predict what breaks. If the design depends on requests finishing in order, what happens when the last request finishes first?
+
+Making that prediction before asking the agent forces me to work through the design myself.
+
+### The junior engineer dilemma
+
+Many of the bugs I catch in review look familiar because I've written them myself. Delegating implementation from day one means fewer chances to make those mistakes and learn from them.
+
+How much of that experience can someone safely skip? I'm still unsure. But there's an exercise I'd have loved earlier in my career.
+
+Have an agent generate two implementations of the same feature. Before running either one, predict where each might fail. Write a test that exposes the difference, then trace any surprises back to the code.
+
+### Am I becoming too dependent on AI?
+
+In one sense, obviously. My current workflow depends on having a coding agent available. The harder question is whether I'm losing the ability to disagree with it.
+
+Even a careful line-by-line review can miss a simpler design that would eliminate half the diff. That's a good reason to compare alternatives early, especially when the first proposal looks polished enough to approve immediately.
+
+## Conclusion
+
+What surprised me most is how much of my review now happens before there's a diff. Five minutes spent questioning an assumption in the plan can change the entire implementation.
+
+I'm still figuring out what it means to be a good engineer when I no longer write code by hand. For now, my best measure of progress is whether I can explain the decisions behind a feature, spot a poor choice and propose a better one.

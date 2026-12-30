@@ -1,0 +1,92 @@
+---
+title: '用 CSS 控制文本选择和点击'
+summary: '通过示例了解如何用 user-select 和 pointer-events 控制文本选择与指针命中，同时兼顾键盘操作。'
+---
+
+拖动控件可能会意外选中其标签。装饰性覆盖层可能会阻挡其下方的按钮。CSS 为每个问题提供了不同的属性：
+
+| 属性             | 控件                       | 典型用途                 |
+| ---------------- | -------------------------- | ------------------------ |
+| `user-select`    | 用户是否以及如何选择文本   | 在拖动手柄上避免意外选中 |
+| `pointer-events` | 哪个元素成为指针输入的靶点 | 让点击穿透装饰性覆盖层   |
+
+## 用 user-select 控制文本选择
+
+`user-select` 属性控制文本选择。其常见值如下：
+
+- `auto`：初始值。对于普通文本，通常允许选择，但父元素的 `none` 或 `all` 值可能会影响结果。
+- `text`：允许文本选择。
+- `none`：阻止元素内的文本选择。
+- `all`：当选择会包含该元素的任何部分时，选中整个元素的内容。
+
+规范还定义了 `contain`，但 [MDN 报告浏览器不支持它](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/user-select#values)。请检查兼容性表以确认您的目标浏览器支持情况。
+
+### 防止意外选中
+
+将 `none` 应用于其标签在交互期间应保持未选中的控件。保留文章文本和其他用户可能希望复制的可选择内容。
+
+演示比较了三种选择规则对同一句话的效果：
+
+- `text`：选择单个单词或句子的一部分。
+- `none`：阻止在句子中开始文本选择。
+- `all`：当选中任何部分时，选中整句。
+
+尝试在每个示例中选择一词。选择文本不会将其复制到剪贴板；复制按钮需要单独的实现。
+
+演示包含 `-webkit-user-select` 作为需要前缀的浏览器的回退方案。在 playground 中编辑 CSS 以实验每个值。
+
+[Try the selection example](demo://text-selection-and-clicks/selection.tsx)
+
+### 保持选择规则局部化
+
+尽管根据规范 `user-select` 不可继承，但初始值 `auto` 会考虑父元素的 `none` 或 `all` 值。浏览器实现也存在继承差异，详见 [MDN 参考](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/user-select#syntax)。将规则应用于最小的相关元素，并在您的目标浏览器中测试嵌套内容。
+
+禁用选择并不能保护底层内容免受复制。[CSS 规范](https://drafts.csswg.org/css-ui-4/#content-selection) 将其描述为交互的便利功能，而非复制保护机制。
+
+## 用 pointer-events 控制指针命中
+
+对于 HTML 元素，使用 `auto` 进行正常的指针靶点定位，使用 `none` 将元素排除在外。其他值（如 `stroke` 和 `fill`）主要用于 SVG。
+
+使用 `none` 时，浏览器会针对被排除元素背后的合格元素。被排除的元素保持可见并保留其布局空间。参见 [MDN pointer-events 参考](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/pointer-events)。
+
+### 让点击穿透覆盖层
+
+演示示例在按钮上覆盖了一层装饰性遮罩。该包装器建立了定位上下文，而 `z-index` 将遮罩置于按钮之上。该空遮罩使用 `aria-hidden="true"` 将其排除在无障碍树之外。
+
+点击按钮并观察计数器增加。勾选复选框后，遮罩使用 `pointer-events: none`，因此指针输入会穿透至按钮。取消勾选它以将遮罩切换为 `auto`：此时遮罩拦截指针输入，且点击不再增加计数器。
+
+在选项未勾选的情况下，使用 Tab 聚焦按钮并使用 Enter 激活它。计数器仍然会增加，因为 `pointer-events` 不会禁用键盘激活。
+
+[Try the overlay example](demo://text-selection-and-clicks/overlay.tsx)
+
+### 恢复子元素的定位目标
+
+`pointer-events` 是可继承的。子元素可以显式地使用 `auto` 成为父元素（该父元素使用 `none`）内部的指针目标：
+
+```css
+.floating-layer {
+  pointer-events: none;
+}
+
+.floating-layer button {
+  pointer-events: auto;
+}
+```
+
+这使得浮动层能够让其空白区域穿透点击，而其按钮仍然可点击。在捕获和冒泡阶段，针对这些按钮的事件仍会穿过父元素。因此，父元素上的监听器仍可运行，正如 [CSS 规范解释](https://drafts.csswg.org/css-ui-4/#pointer-events-control) 的那样。
+
+### 使用 HTML 语义禁用控件
+
+`pointer-events: none` 不会将元素从键盘导航中移除。一个可聚焦的链接仍然可以通过 Tab 接收焦点，并通过 Enter 被激活。它也不会阻止文本选择。
+
+对于必须不可用的按钮，请使用其原生 `disabled` 属性：
+
+```html
+<button type="button" disabled>Submit</button>
+```
+
+链接没有原生的 `disabled` 属性。如果链接必须保持可见但不可用，请决定如何呈现该状态，并阻止所有受支持的输入方法进行激活。添加 `aria-disabled="true"` 可以传达该状态，但本身不会禁用行为。[MDN aria-disabled 引用](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-disabled) 解释了这一区别。
+
+## 结论
+
+使用 `user-select` 处理文本选择，使用 `pointer-events` 处理指针目标。将选择限制保持局部化，让装饰层穿透点击，并在动作不可用时使用原生控件状态。分别测试指针交互和键盘访问，因为改变其中一项并不必然改变另一项。

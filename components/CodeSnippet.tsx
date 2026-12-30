@@ -1,10 +1,12 @@
 'use client'
+import { useMessages } from './LocaleProvider'
 
 import { isValidElement, useRef, useState, type HTMLAttributes } from 'react'
 import { Check, ChevronsDown, ChevronsUp, Copy } from 'lucide-react'
 import CodeAction from './CodeAction'
 
 export default function CodeSnippet({ children, ...props }: HTMLAttributes<HTMLPreElement>) {
+  const t = useMessages().code
   const [collapsed, setCollapsed] = useState(false)
   const [copied, setCopied] = useState(false)
   const codeRef = useRef<HTMLPreElement>(null)
@@ -29,14 +31,14 @@ export default function CodeSnippet({ children, ...props }: HTMLAttributes<HTMLP
       >
         <span className="text-xs font-semibold tracking-widest text-gray-500 uppercase dark:text-gray-400">
           <span className="mr-2 inline-block h-2 w-2 rounded-full bg-emerald-500" />
-          {language ?? 'Code snippet'}
+          {language ?? t.snippet}
         </span>
         <div className="text-primary-600 dark:text-primary-400 flex items-center gap-1">
-          <CodeAction label={copied ? 'Copied!' : 'Copy code'} onClick={copyCode}>
+          <CodeAction label={copied ? t.copied : t.copy} onClick={copyCode}>
             {copied ? <Check size={16} /> : <Copy size={16} />}
           </CodeAction>
           <CodeAction
-            label={collapsed ? 'Expand code' : 'Collapse code'}
+            label={collapsed ? t.expand : t.collapse}
             onClick={() => setCollapsed((value) => !value)}
             expanded={!collapsed}
           >
